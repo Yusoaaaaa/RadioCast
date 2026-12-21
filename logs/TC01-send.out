@@ -1,0 +1,5 @@
+[Gui] file=..\tmp\test.wav | 8000 Hz, 16 bit, 1 kenh, khung 20 ms | 320 byte/khung | dich=239.255.3.1:5030 | card=wireless_32768 | TTL=1 | speed=1.0 | loop=true | drop=0.0%
+[Gui] seq=51 daGui=51 bo=0 130.3 kbps (1.0 giay)
+[Gui] seq=102 daGui=102 bo=0 129.2 kbps (2.0 giay)
+[Gui] seq=152 daGui=152 bo=0 128.8 kbps (3.0 giay)
+[Gui] Ket thuc: daGui=201 bo=0 tongByte=64320 thoiGian=4001 ms

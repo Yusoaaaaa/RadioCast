@@ -1,0 +1,13 @@
+[Nhan] lang nghe 239.255.3.1:5030 | kenh=1 | card=wireless_32768 | jitter=200 ms | che loi=lap khung truoc | drop gia lap=0.0% | thoi gian=8 s
+[Kenh] Nhap so kenh (vi du 1 hoac 2) + Enter de chuyen kenh khi dang chay.
+[Nhan] nhan=0 phat=0 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=0 che=0
+[Dinh dang] 8000 Hz, 16 bit, 1 kenh, khung 20 ms
+[09:18:23.368 Dinh dang: 8000 Hz, 16 bit, 1 kenh, khung 20 ms]
+[Nhan] nhan=25 phat=22 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=3 che=0
+[Nhan] nhan=50 phat=47 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=28 che=0
+[Nhan] nhan=75 phat=72 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=53 che=0
+[Nhan] nhan=100 phat=97 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=78 che=0
+[Nhan] nhan=101 phat=98 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=128 che=0
+[Nhan] nhan=101 phat=98 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=178 che=0
+
+TONG KET: nhan=101 phat=98 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 saiDoDai=0 chuaCoDinhDang=0 dropGiaLap=0 rong=227 che=0 boQuaKhoiDong=3 tongByte=32320
