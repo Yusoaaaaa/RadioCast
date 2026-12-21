@@ -47,6 +47,7 @@ public final class RadioApp {
         System.out.println("      Liet ke card mang ho tro multicast.");
         System.out.println("  send <input1> [<input2>] [--iface <ten>] [--group <ip>] [--port <n>] [--ttl <n>]");
         System.out.println("       input = file.wav hoac 'mic'; [--frame-ms <ms>] [--speed <x>] [--loop] [--drop <%>] [--duration <giay>] [--csv <file>]");
+        System.out.println("       [--unicast <ip:port[,ip:port...]>]  gui unicast thay vi multicast (cho may khac mang qua Tailscale) ");
         System.out.println("  recv [--iface <ten>] [--group <ip>] [--port <n>] [--channel <k>] [--jitter <100..500>]");
         System.out.println("       [--conceal on|off] [--drop <%>] [--duration <giay>] [--log <file>] [--csv <file>]");
         System.out.println("       [--switch <kenh>@<giay>]  (tu chuyen kenh sau N giay, hoac go so kenh + Enter khi chay)");

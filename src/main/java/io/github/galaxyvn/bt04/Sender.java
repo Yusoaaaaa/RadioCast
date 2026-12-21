@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +53,7 @@ final class Sender {
         double dropPct = cli.getDouble("drop", 0.0);
         long durationSec = cli.getLong("duration", 0);
         boolean loop = cli.has("loop");
+        List<InetSocketAddress> unicastTargets = parseTargets(cli.get("unicast", ""), port);
         if (frameMs <= 0) {
             throw new IllegalArgumentException("--frame-ms phai > 0");
         }
@@ -78,7 +80,7 @@ final class Sender {
             }
             String tag = multi ? "[Gui kenh " + channel + "]" : "[Gui]";
             ChannelSender sender = new ChannelSender(tag, input, address, port, ttl, frameMs, speed,
-                    dropPct, durationSec, loop, nif, csvPath);
+                    dropPct, durationSec, loop, nif, csvPath, unicastTargets);
             Thread t = new Thread(sender::run, "sender-ch" + channel);
             threads.add(t);
             t.start();
@@ -86,6 +88,24 @@ final class Sender {
         for (Thread t : threads) {
             t.join();
         }
+    }
+
+    private static List<InetSocketAddress> parseTargets(String spec, int defaultPort) {
+        List<InetSocketAddress> list = new ArrayList<>();
+        if (spec == null || spec.trim().isEmpty()) {
+            return list;
+        }
+        for (String part : spec.split("[,;]")) {
+            String item = part.trim();
+            if (item.isEmpty()) {
+                continue;
+            }
+            int colon = item.lastIndexOf(':');
+            String host = colon > 0 ? item.substring(0, colon) : item;
+            int p = colon > 0 ? Integer.parseInt(item.substring(colon + 1)) : defaultPort;
+            list.add(new InetSocketAddress(host, p));
+        }
+        return list;
     }
 
     private interface AudioSource extends AutoCloseable {
@@ -227,9 +247,11 @@ final class Sender {
         private final boolean loop;
         private final NetworkInterface nif;
         private final String csvPath;
+        private final List<InetSocketAddress> unicastTargets;
 
         ChannelSender(String tag, String input, String group, int port, int ttl, int frameMs,
-                double speed, double dropPct, long durationSec, boolean loop, NetworkInterface nif, String csvPath) {
+                double speed, double dropPct, long durationSec, boolean loop, NetworkInterface nif, String csvPath,
+                List<InetSocketAddress> unicastTargets) {
             this.tag = tag;
             this.input = input;
             this.group = group;
@@ -242,6 +264,7 @@ final class Sender {
             this.loop = loop;
             this.nif = nif;
             this.csvPath = csvPath;
+            this.unicastTargets = unicastTargets;
         }
 
         @Override
@@ -278,7 +301,9 @@ final class Sender {
                 }
 
                 System.out.println(tag + " input=" + input + " | " + format.describe()
-                        + " | " + frameBytes + " byte/khung | dich=" + group + ":" + port
+                        + " | " + frameBytes + " byte/khung | "
+                        + (unicastTargets.isEmpty() ? "dich=" + group + ":" + port
+                                : "dich unicast=" + unicastTargets)
                         + " | card=" + nif.getName() + " | TTL=" + ttl + " | speed=" + speed
                         + " | loop=" + loop + " | drop=" + dropPct + "%");
 
@@ -307,7 +332,7 @@ final class Sender {
                     long now = System.nanoTime();
                     if (now - lastFormatNs >= 1_000_000_000L) {
                         byte[] fmt = Protocol.formatPacket(format);
-                        out.send(new DatagramPacket(fmt, fmt.length, groupAddr, port));
+                        sendPacket(out, fmt, fmt.length, groupAddr, port, unicastTargets);
                         lastFormatNs = now;
                     }
 
@@ -322,7 +347,7 @@ final class Sender {
                         dropped++;
                     } else {
                         byte[] pkt = Protocol.dataPacket(seq, System.currentTimeMillis(), frame, frameBytes);
-                        out.send(new DatagramPacket(pkt, pkt.length, groupAddr, port));
+                        sendPacket(out, pkt, pkt.length, groupAddr, port, unicastTargets);
                         sentFrames++;
                         totalBytes += frameBytes;
                         if (csv != null) {
@@ -357,6 +382,17 @@ final class Sender {
                     csv.close();
                 }
             }
+        }
+    }
+
+    private static void sendPacket(MulticastSocket out, byte[] data, int len, InetAddress group, int port,
+            List<InetSocketAddress> targets) throws IOException {
+        if (targets.isEmpty()) {
+            out.send(new DatagramPacket(data, len, group, port));
+            return;
+        }
+        for (InetSocketAddress t : targets) {
+            out.send(new DatagramPacket(data, len, t.getAddress(), t.getPort()));
         }
     }
 

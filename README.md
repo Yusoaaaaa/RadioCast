@@ -109,6 +109,28 @@ java -cp out io.github.galaxyvn.bt04.RadioApp send nhac.wav mic --iface <card> -
 
 Muốn đổi địa chỉ nhóm: `--group 239.255.3.1` là octet cuối `.1`; với 2 kênh, chương trình giữ 3 octet đầu và đổi octet cuối thành `1` và `2`.
 
+### 2b. Gửi unicast tới máy nhận ở mạng khác (ví dụ qua Tailscale)
+
+Mặc định Sender gửi multicast trong LAN. Nếu cần máy nhận ở mạng khác (ví dụ điện thoại phát hotspot, 2 laptop nhận vào hotspot) thì dùng tùy chọn `--unicast` để gửi trực tiếp UDP unicast tới từng máy nhận qua Tailscale (như Bai07):
+
+```
+java -cp out io.github.galaxyvn.bt04.RadioApp send nhac.wav --iface wireless_32768 \
+    --unicast 100.x.y.z:5030,100.a.b.c:5030 --loop
+```
+
+Hoặc trong `Config.java`:
+```java
+static final String UNICAST_TARGETS = "100.x.y.z:5030,100.a.b.c:5030";
+```
+
+Chuẩn bị:
+1. Cài Tailscale và đăng nhập cùng tailnet (hoặc chia sẻ thiết bị như Bai07) trên máy MSI và 2 laptop nhận; chạy `tailscale ip -4` trên mỗi máy nhận để lấy IP `100.x.x.x`.
+2. 2 laptop nhận kết nối hotspot/Wi-Fi của mình, chạy Receiver bình thường (`--iface <tên card Wi-Fi>`); socket lắng nghe UDP cổng 5030 nhận được cả unicast (không cần join nhóm multicast). Mở firewall UDP 5030 trên máy nhận (Windows rule `profile=any`; macOS cho phép Java và bật Local Network).
+3. Chạy Sender với `--unicast <IP-Tailscale-máy-nhận-1>:5030,<IP-Tailscale-máy-nhận-2>:5030`. Khi có `--unicast`, Sender gửi unicast thay vì multicast (không gửi kèm multicast); chỉ dùng cho 1 kênh âm thanh.
+4. Kiểm chứng: Receiver hiện `[Dinh dang]` và `nhan` tăng; Wireshark trên MSI/Receiver thấy UDP cổng 5030 tới địa chỉ `100.x` (trên đường đi được Tailscale mã hóa WireGuard).
+
+Lưu ý: theo yêu cầu chính thức BT04, demo nên dùng multicast trong cùng LAN; `--unicast` chỉ là tùy chọn phụ khi muốn demo 2 máy nhận ở mạng khác mà không cần relay.
+
 ### 3. Receiver
 
 ```

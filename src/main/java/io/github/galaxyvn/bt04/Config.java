@@ -10,10 +10,10 @@ import java.util.List;
 final class Config {
 
     // "list" = liet ke card mang, "send" = may phat, "recv" = may nhan
-    static final String MODE = "recv";
+    static final String MODE = "send";
 
     // Ten card mang lay tu MODE = "list"; de "" de tu chon card IPv4 dau tien
-    static final String IFACE = "";
+    static final String IFACE = "wireless_32768";
 
     // Tham so nhom 03
     static final String GROUP = "239.255.3.1";
@@ -22,9 +22,12 @@ final class Config {
 
     // ==== Sender ====
     // Moi phan tu la duong dan WAV hoac "mic"; 1 phan tu = kenh 1, 2 phan tu = kenh 1 + kenh 2
-    static final String[] SEND_INPUTS = {"sample.wav"};
+    static final String[] SEND_INPUTS = {"lancuoi.wav"};
+    // Tuy chon: gui unicast toi cac may khac mang (vd Tailscale IP:port), cach nhau bang dau phay.
+    // De "" neu muon gui multicast binh thuong trong LAN.
+    static final String UNICAST_TARGETS = "";
     static final boolean LOOP = true;
-    static final int FRAME_MS = 20;
+    static final int FRAME_MS = 20;        // 22050 Hz mono: 441 mau = 882 byte (khong truncation, < MTU)
     static final double SPEED = 1.0;       // 1.0 binh thuong, 2.0 gap doi, 0.5 nua toc do
     static final long DURATION_SEC = 0;    // 0 = chay den khi bam Stop (Ctrl+C)
 
@@ -64,6 +67,7 @@ final class Config {
             if (LOOP) {
                 a.add("--loop");
             }
+            addOpt(a, "unicast", UNICAST_TARGETS);
             if (DROP_PERCENT > 0) {
                 addOpt(a, "drop", String.valueOf(DROP_PERCENT));
             }

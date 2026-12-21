@@ -103,10 +103,11 @@ Khi nhận FORMAT khác với định dạng hiện tại, Receiver đóng/nhãn
                                                            +---------------------+
 ```
 
-- Chỉ có một chiều dữ liệu Sender → nhiều Receiver qua multicast; không dùng unicast trong BT04.
+- Mặc định chỉ có một chiều dữ liệu Sender → nhiều Receiver qua multicast; không dùng unicast (trừ tùy chọn `--unicast` bên dưới).
 - Mỗi Receiver tự tính số gói mất dựa trên `seq`; Sender không cần ACK.
 - **2 kênh**: mỗi kênh là một nhóm multicast riêng (`239.255.3.1` và `239.255.3.2`, cùng cổng 5030). Sender với 2 input chạy 1 luồng phát cho mỗi kênh (mỗi kênh có FORMAT/seq riêng). Receiver gõ số kênh + Enter: luồng nhận gọi `leaveGroup` nhóm cũ, `joinGroup` nhóm mới, xoá định dạng/bộ đệm và chờ FORMAT của kênh mới để cấu hình lại `SourceDataLine`.
 - **Micro**: Sender với input `mic` đọc khung từ `TargetDataLine` (16 kHz, 16 bit, mono) và gửi qua cùng định dạng gói FORMAT/DATA; Receiver không cần biết nguồn là tệp hay micro.
+- **Unicast tùy chọn (`--unicast ip:port,...`)**: khi có tùy chọn này, Sender gửi FORMAT/DATA bằng UDP unicast tới từng địa chỉ đích thay vì multicast (dùng khi máy nhận khác mạng với Sender, ví dụ qua Tailscale). Định dạng gói giữ nguyên `M031`; Receiver vẫn lắng nghe trên cổng 5030. Mặc định (không có `--unicast`) vẫn là multicast `239.255.3.1:5030`.
 
 ## 4. Thuật toán bên nhận
 
