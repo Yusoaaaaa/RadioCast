@@ -159,8 +159,10 @@ java -cp out io.github.galaxyvn.bt04.RadioApp send test.wav --iface wireless_327
 2. Mở tường lửa Windows cho Java/UDP cổng 5030 (chỉ cần trên máy nhận, nhưng mở trên cả máy gửi để chắc chắn):
 
 ```
-netsh advfirewall firewall add rule name="BAI08-M03" dir=in action=allow protocol=UDP localport=5030
+netsh advfirewall firewall add rule name="BAI08-M03" dir=in action=allow protocol=UDP localport=5030 profile=any
 ```
+
+Mạng Wi-Fi trường thường được Windows xếp loại **Public** (Inbound = Block). Nếu không gõ được lệnh trên (không có quyền Administrator), lần đầu chạy Receiver hãy bấm **Allow access** khi Windows hỏi firewall và tích cả mạng Public.
 
 Linux: `sudo ufw allow 5030/udp`.
 

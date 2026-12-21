@@ -36,6 +36,7 @@
 | TTL = 0 vẫn nhận được gói trên cùng máy | Multicast loopback nội bộ không bị router chặn; TTL chỉ giới hạn số hop khi router chuyển tiếp | Ghi nhận đúng thực tế: trên 1 máy TTL=0 vẫn tới Receiver cục bộ (TC11); cần kiểm tra lại giữa 2 máy/router khi demo để thấy gói không ra khỏi máy gửi/không qua router |
 | Gói WAV 44.1 kHz stereo 20 ms có kích thước 3545 byte > MTU 1500 | Một khung 20 ms lớn hơn MTU Ethernet | Vẫn gửi/nhận được trên LAN nhờ phân mảnh IP (TC12: ~1.42 Mbps, không mất gói); nếu cần tránh phân mảnh có thể giảm `--frame-ms` xuống 5–10 ms |
 | Không có Maven trên máy kiểm thử | Môi trường chỉ có JDK | Biên dịch trực tiếp bằng `javac --release 11`; vẫn giữ `pom.xml` cho NetBeans/Maven |
+| Wi-Fi trường (HUTECH E1, 5 GHz, 802.11ax) có chặn multicast giữa các máy không? | Mạng trường thường có client isolation hoặc chặn multicast | Đã kiểm tra trên máy nhóm: IP `10.12.117.246/16`, gateway `10.12.0.254`; join thử `224.0.0.251:5353` (mDNS) và `239.255.255.250:1900` (SSDP) trên card Wi-Fi và nhận được 718 gói mDNS từ ~45+ client `10.12.x.x` (4 s) và 44 gói SSDP từ 15 client → AP có chuyển tiếp multicast giữa các máy cùng SSID. Lưu ý: profile mạng là **Public**, Windows Firewall đang chặn inbound nên phải thêm rule UDP 5030 cho profile `any` (hoặc Allow khi Windows hỏi). Cần kiểm chứng lại bằng 2 laptop chạy `RadioApp` thật và Wireshark |
 
 ## 4. Kịch bản kiểm thử (chạy loopback 1 máy, code cuối cùng)
 
