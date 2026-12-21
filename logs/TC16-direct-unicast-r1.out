@@ -1,0 +1,14 @@
+[Nhan] unicast truc tiep 0.0.0.0:5030 | kenh=1 | jitter=200 ms | che loi=lap khung truoc | drop gia lap=0.0% | thoi gian=9 s
+[Kenh] Nhap so kenh (vi du 1 hoac 2) + Enter de chuyen kenh khi dang chay.
+[Dinh dang] 8000 Hz, 16 bit, 1 kenh, khung 20 ms
+[00:26:50.472 Dinh dang: 8000 Hz, 16 bit, 1 kenh, khung 20 ms]
+[Nhan] nhan=0 phat=0 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=0 che=0
+[Nhan] nhan=88 phat=34 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=260ms(13 khung) rong=0 che=0
+[Nhan] nhan=139 phat=85 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=260ms(13 khung) rong=0 che=0
+[Nhan] nhan=190 phat=135 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=280ms(14 khung) rong=0 che=0
+[Nhan] nhan=240 phat=186 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=260ms(13 khung) rong=0 che=0
+[Nhan] nhan=292 phat=237 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=280ms(14 khung) rong=0 che=0
+[Nhan] nhan=301 phat=260 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=28 che=0
+[Nhan] nhan=301 phat=260 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=78 che=0
+
+TONG KET: nhan=301 phat=260 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 saiDoDai=0 chuaCoDinhDang=0 dropGiaLap=0 rong=99 che=0 boQuaKhoiDong=41 tongByte=96320

@@ -1,0 +1,16 @@
+[Nhan] relay=127.0.0.1:5030 | room=demo03 | kenh=1 | congNoiBo=54796 | jitter=200 ms | che loi=lap khung truoc | drop gia lap=0.0% | thoi gian=10 s
+[Kenh] Nhap so kenh (vi du 1 hoac 2) + Enter de chuyen kenh khi dang chay.
+[00:25:00.601 Relay ACK: room=demo03 kenh=1 soMayNhan=2 (da dang ky)]
+[Dinh dang] 8000 Hz, 16 bit, 1 kenh, khung 20 ms
+[00:25:01.692 Dinh dang: 8000 Hz, 16 bit, 1 kenh, khung 20 ms]
+[Nhan] nhan=0 phat=0 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=0 che=0
+[Nhan] nhan=84 phat=37 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=200ms(10 khung) rong=0 che=0
+[Nhan] nhan=134 phat=87 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=200ms(10 khung) rong=0 che=0
+[Nhan] nhan=185 phat=138 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=200ms(10 khung) rong=0 che=0
+[Nhan] nhan=235 phat=189 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=180ms(9 khung) rong=0 che=0
+[Nhan] nhan=285 phat=238 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=200ms(10 khung) rong=0 che=0
+[Nhan] nhan=336 phat=289 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=200ms(10 khung) rong=0 che=0
+[Nhan] nhan=387 phat=340 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=200ms(10 khung) rong=0 che=0
+[Nhan] nhan=399 phat=362 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 dem=0ms(0 khung) rong=29 che=0
+
+TONG KET: nhan=399 phat=362 mat=0 saiThuTu=0 muon=0 trung=0 saiDinhDanh=0 saiDoDai=0 chuaCoDinhDang=24 dropGiaLap=0 rong=67 che=0 boQuaKhoiDong=37 tongByte=127680

@@ -1,0 +1,22 @@
+[Gui kenh 1] input=sample.wav | 8000 Hz, 16 bit, 1 kenh, khung 20 ms | 320 byte/khung | relay=127.0.0.1:5030 room=switch03 kenh=1 | speed=1.0 | loop=true | drop=0.0%
+[Gui kenh 2] input=chan2.wav | 11025 Hz, 16 bit, 1 kenh, khung 20 ms | 440 byte/khung | relay=127.0.0.1:5030 room=switch03 kenh=2 | speed=1.0 | loop=true | drop=0.0%
+[Gui kenh 2] [Relay] ACK dang ky gui: room=switch03 kenh=2 -> so may nhan=1
+[Gui kenh 1] [Relay] ACK dang ky gui: room=switch03 kenh=1 -> so may nhan=1
+[Gui kenh 1] seq=51 daGui=51 bo=0 130.5 kbps (1.0 giay)
+[Gui kenh 2] seq=51 daGui=51 bo=0 179.4 kbps (1.0 giay)
+[Gui kenh 1] seq=101 daGui=101 bo=0 129.2 kbps (2.0 giay)
+[Gui kenh 2] seq=101 daGui=101 bo=0 177.6 kbps (2.0 giay)
+[Gui kenh 2] seq=152 daGui=152 bo=0 177.1 kbps (3.0 giay)
+[Gui kenh 1] seq=152 daGui=152 bo=0 128.8 kbps (3.0 giay)
+[Gui kenh 1] seq=203 daGui=203 bo=0 128.6 kbps (4.0 giay)
+[Gui kenh 2] seq=203 daGui=203 bo=0 176.8 kbps (4.0 giay)
+[Gui kenh 1] [Relay] ACK dang ky gui: room=switch03 kenh=1 -> so may nhan=0
+[Gui kenh 2] [Relay] ACK dang ky gui: room=switch03 kenh=2 -> so may nhan=2
+[Gui kenh 1] seq=254 daGui=254 bo=0 128.5 kbps (5.1 giay)
+[Gui kenh 2] seq=254 daGui=254 bo=0 176.7 kbps (5.1 giay)
+[Gui kenh 1] seq=304 daGui=304 bo=0 128.4 kbps (6.1 giay)
+[Gui kenh 2] seq=304 daGui=304 bo=0 176.6 kbps (6.1 giay)
+[Gui kenh 2] seq=354 daGui=354 bo=0 176.5 kbps (7.1 giay)
+[Gui kenh 1] seq=354 daGui=354 bo=0 128.3 kbps (7.1 giay)
+[Gui kenh 1] Ket thuc: daGui=401 bo=0 tongByte=128320 thoiGian=8000 ms
+[Gui kenh 2] Ket thuc: daGui=401 bo=0 tongByte=176440 thoiGian=8001 ms

@@ -9,10 +9,11 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
 import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.MulticastSocket;
 import java.net.NetworkInterface;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +22,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Gui am thanh len nhom multicast theo nhip bitrate.
@@ -53,15 +56,35 @@ final class Sender {
         double dropPct = cli.getDouble("drop", 0.0);
         long durationSec = cli.getLong("duration", 0);
         boolean loop = cli.has("loop");
-        List<InetSocketAddress> unicastTargets = parseTargets(cli.get("unicast", ""), port);
+        String relaySpec = cli.get("relay", "").trim();
+        String unicastSpec = cli.get("unicast", "").trim();
+        String room = cli.get("room", Protocol.DEFAULT_ROOM).trim();
         if (frameMs <= 0) {
             throw new IllegalArgumentException("--frame-ms phai > 0");
         }
         if (speed <= 0) {
             throw new IllegalArgumentException("--speed phai > 0");
         }
+        if (!relaySpec.isEmpty() && !unicastSpec.isEmpty()) {
+            throw new IllegalArgumentException("Chi chon mot trong --relay hoac --unicast");
+        }
+        if (!relaySpec.isEmpty() && !Protocol.validRoom(room)) {
+            throw new IllegalArgumentException("--room chi gom 1..32 ky tu a-z A-Z 0-9 _ . -");
+        }
+        if (!unicastSpec.isEmpty() && cli.positional.size() > 1) {
+            throw new IllegalArgumentException("--unicast truc tiep chi ho tro 1 kenh; 2 kenh hay dung --relay hoac multicast");
+        }
 
-        NetworkInterface nif = Protocol.chooseInterface(iface);
+        NetworkInterface nif = null;
+        List<InetSocketAddress> unicastTargets = new ArrayList<>();
+        InetSocketAddress relayAddr = null;
+        if (!relaySpec.isEmpty()) {
+            relayAddr = parseRelay(relaySpec, port);
+        } else if (!unicastSpec.isEmpty()) {
+            unicastTargets = parseTargets(unicastSpec, port);
+        } else {
+            nif = Protocol.chooseInterface(iface);
+        }
         boolean multi = cli.positional.size() > 1;
         List<Thread> threads = new ArrayList<>();
         for (int i = 0; i < cli.positional.size(); i++) {
@@ -79,8 +102,8 @@ final class Sender {
                 }
             }
             String tag = multi ? "[Gui kenh " + channel + "]" : "[Gui]";
-            ChannelSender sender = new ChannelSender(tag, input, address, port, ttl, frameMs, speed,
-                    dropPct, durationSec, loop, nif, csvPath, unicastTargets);
+            ChannelSender sender = new ChannelSender(tag, input, channel, address, port, ttl, frameMs, speed,
+                    dropPct, durationSec, loop, nif, csvPath, unicastTargets, relayAddr, room);
             Thread t = new Thread(sender::run, "sender-ch" + channel);
             threads.add(t);
             t.start();
@@ -88,6 +111,20 @@ final class Sender {
         for (Thread t : threads) {
             t.join();
         }
+    }
+
+    private static InetSocketAddress parseRelay(String spec, int defaultPort) {
+        int colon = spec.lastIndexOf(':');
+        String host = colon > 0 ? spec.substring(0, colon) : spec;
+        int p = colon > 0 ? Integer.parseInt(spec.substring(colon + 1)) : defaultPort;
+        if (p < 1 || p > 65535) {
+            throw new IllegalArgumentException("Cong relay phai trong khoang 1..65535");
+        }
+        InetSocketAddress addr = new InetSocketAddress(host, p);
+        if (addr.isUnresolved()) {
+            throw new IllegalArgumentException("Khong phan giai duoc dia chi relay: " + host);
+        }
+        return addr;
     }
 
     private static List<InetSocketAddress> parseTargets(String spec, int defaultPort) {
@@ -103,7 +140,14 @@ final class Sender {
             int colon = item.lastIndexOf(':');
             String host = colon > 0 ? item.substring(0, colon) : item;
             int p = colon > 0 ? Integer.parseInt(item.substring(colon + 1)) : defaultPort;
-            list.add(new InetSocketAddress(host, p));
+            if (p < 1 || p > 65535) {
+                throw new IllegalArgumentException("Cong unicast phai trong khoang 1..65535: " + item);
+            }
+            InetSocketAddress addr = new InetSocketAddress(host, p);
+            if (addr.isUnresolved()) {
+                throw new IllegalArgumentException("Khong phan giai duoc dia chi unicast: " + host);
+            }
+            list.add(addr);
         }
         return list;
     }
@@ -237,6 +281,7 @@ final class Sender {
 
         private final String tag;
         private final String input;
+        private final int channel;
         private final String group;
         private final int port;
         private final int ttl;
@@ -248,12 +293,16 @@ final class Sender {
         private final NetworkInterface nif;
         private final String csvPath;
         private final List<InetSocketAddress> unicastTargets;
+        private final InetSocketAddress relayAddr;
+        private final String room;
+        private final Object sendLock = new Object();
 
-        ChannelSender(String tag, String input, String group, int port, int ttl, int frameMs,
+        ChannelSender(String tag, String input, int channel, String group, int port, int ttl, int frameMs,
                 double speed, double dropPct, long durationSec, boolean loop, NetworkInterface nif, String csvPath,
-                List<InetSocketAddress> unicastTargets) {
+                List<InetSocketAddress> unicastTargets, InetSocketAddress relayAddr, String room) {
             this.tag = tag;
             this.input = input;
+            this.channel = channel;
             this.group = group;
             this.port = port;
             this.ttl = ttl;
@@ -265,6 +314,8 @@ final class Sender {
             this.nif = nif;
             this.csvPath = csvPath;
             this.unicastTargets = unicastTargets;
+            this.relayAddr = relayAddr;
+            this.room = room;
         }
 
         @Override
@@ -277,12 +328,24 @@ final class Sender {
         }
 
         private void send() throws Exception {
-            MulticastSocket out = Protocol.openSender(nif, ttl);
+            DatagramSocket out = null;
+            RelayRegistrar registrar = null;
             BufferedWriter csv = null;
             AudioSource source = null;
             try {
                 source = openSource(input, frameMs);
-                InetAddress groupAddr = InetAddress.getByName(group);
+                InetAddress groupAddr = null;
+                if (relayAddr != null) {
+                    out = new DatagramSocket();
+                    // RelayRegistrar doc ACK tren cung socket: can timeout de vong dang ky
+                    // thuc su lap lai moi REGISTER_INTERVAL_MS va cap nhat so may nhan.
+                    out.setSoTimeout(300);
+                } else if (!unicastTargets.isEmpty()) {
+                    out = new DatagramSocket();
+                } else {
+                    out = Protocol.openSender(nif, ttl);
+                    groupAddr = InetAddress.getByName(group);
+                }
                 Protocol.Format format = source.format();
                 int frameBytes = format.frameBytes();
                 if (frameBytes <= 0 || frameBytes > 60000) {
@@ -300,12 +363,27 @@ final class Sender {
                     csv.newLine();
                 }
 
+                String dest;
+                if (relayAddr != null) {
+                    dest = "relay=" + relayAddr.getHostString() + ":" + relayAddr.getPort()
+                            + " room=" + room + " kenh=" + channel;
+                } else if (!unicastTargets.isEmpty()) {
+                    dest = "dich unicast=" + unicastTargets;
+                } else {
+                    dest = "dich=" + group + ":" + port;
+                }
                 System.out.println(tag + " input=" + input + " | " + format.describe()
-                        + " | " + frameBytes + " byte/khung | "
-                        + (unicastTargets.isEmpty() ? "dich=" + group + ":" + port
-                                : "dich unicast=" + unicastTargets)
-                        + " | card=" + nif.getName() + " | TTL=" + ttl + " | speed=" + speed
-                        + " | loop=" + loop + " | drop=" + dropPct + "%");
+                        + " | " + frameBytes + " byte/khung | " + dest
+                        + (nif == null ? "" : " | card=" + nif.getName() + " | TTL=" + ttl)
+                        + " | speed=" + speed + " | loop=" + loop + " | drop=" + dropPct + "%");
+
+                if (relayAddr != null) {
+                    registrar = new RelayRegistrar(out, relayAddr, room, channel);
+                    registrar.start();
+                    if (!registrar.awaitFirstAck(1500L)) {
+                        System.out.println(tag + " [Relay] Chua nhan ACK trong 1.5s; van gui tiep. Kiem tra IP/cong UDP relay.");
+                    }
+                }
 
                 Random rnd = new Random();
                 long startNs = System.nanoTime();
@@ -332,7 +410,7 @@ final class Sender {
                     long now = System.nanoTime();
                     if (now - lastFormatNs >= 1_000_000_000L) {
                         byte[] fmt = Protocol.formatPacket(format);
-                        sendPacket(out, fmt, fmt.length, groupAddr, port, unicastTargets);
+                        transmit(out, fmt, fmt.length, groupAddr);
                         lastFormatNs = now;
                     }
 
@@ -347,7 +425,7 @@ final class Sender {
                         dropped++;
                     } else {
                         byte[] pkt = Protocol.dataPacket(seq, System.currentTimeMillis(), frame, frameBytes);
-                        sendPacket(out, pkt, pkt.length, groupAddr, port, unicastTargets);
+                        transmit(out, pkt, pkt.length, groupAddr);
                         sentFrames++;
                         totalBytes += frameBytes;
                         if (csv != null) {
@@ -377,22 +455,120 @@ final class Sender {
                 if (source != null) {
                     source.close();
                 }
-                out.close();
+                if (registrar != null) {
+                    registrar.shutdown();
+                }
+                if (out != null) {
+                    out.close();
+                }
                 if (csv != null) {
                     csv.close();
                 }
             }
         }
-    }
 
-    private static void sendPacket(MulticastSocket out, byte[] data, int len, InetAddress group, int port,
-            List<InetSocketAddress> targets) throws IOException {
-        if (targets.isEmpty()) {
-            out.send(new DatagramPacket(data, len, group, port));
-            return;
+        private void transmit(DatagramSocket out, byte[] data, int len, InetAddress groupAddr) throws IOException {
+            if (relayAddr != null) {
+                synchronized (sendLock) {
+                    out.send(new DatagramPacket(data, len, relayAddr));
+                }
+                return;
+            }
+            if (!unicastTargets.isEmpty()) {
+                for (InetSocketAddress t : unicastTargets) {
+                    out.send(new DatagramPacket(data, len, t.getAddress(), t.getPort()));
+                }
+                return;
+            }
+            out.send(new DatagramPacket(data, len, groupAddr, port));
         }
-        for (InetSocketAddress t : targets) {
-            out.send(new DatagramPacket(data, len, t.getAddress(), t.getPort()));
+
+        /** Gui REGISTER dinh ky (role=S) toi relay va doc ACK de biet so Receiver dang nhan. */
+        private final class RelayRegistrar extends Thread {
+
+            private final DatagramSocket socket;
+            private final InetSocketAddress relay;
+            private final String roomName;
+            private final int regChannel;
+            private final CountDownLatch firstAck = new CountDownLatch(1);
+            private final byte[] regPacket;
+            private volatile boolean active = true;
+            private volatile boolean everAcked;
+            private volatile int receiverCount = -1;
+
+            RelayRegistrar(DatagramSocket socket, InetSocketAddress relay, String roomName, int regChannel) {
+                super("relay-registrar-ch" + regChannel);
+                setDaemon(true);
+                this.socket = socket;
+                this.relay = relay;
+                this.roomName = roomName;
+                this.regChannel = regChannel;
+                this.regPacket = Protocol.registerPacket(Protocol.ROLE_SENDER, regChannel, roomName);
+            }
+
+            @Override
+            public void run() {
+                long nextSend = 0;
+                byte[] ackBuf = new byte[256];
+                while (active) {
+                    long now = System.currentTimeMillis();
+                    if (now >= nextSend) {
+                        try {
+                            synchronized (sendLock) {
+                                socket.send(new DatagramPacket(regPacket, regPacket.length, relay));
+                            }
+                        } catch (IOException e) {
+                            if (active) {
+                                System.out.println(tag + " [Relay] Loi gui dang ky: " + e.getMessage());
+                            }
+                        }
+                        nextSend = now + Protocol.REGISTER_INTERVAL_MS;
+                    }
+                    try {
+                        DatagramPacket dp = new DatagramPacket(ackBuf, ackBuf.length);
+                        socket.receive(dp);
+                        if (!dp.getAddress().equals(relay.getAddress()) || dp.getPort() != relay.getPort()) {
+                            continue;
+                        }
+                        Protocol.Ack ack = Protocol.parseAck(dp.getData(), dp.getLength());
+                        if (ack == null || ack.channel != regChannel || !roomName.equals(ack.room)) {
+                            continue;
+                        }
+                        boolean changed = !everAcked || receiverCount != ack.receivers;
+                        everAcked = true;
+                        receiverCount = ack.receivers;
+                        firstAck.countDown();
+                        if (changed) {
+                            System.out.println(tag + " [Relay] ACK dang ky gui: room=" + roomName
+                                    + " kenh=" + regChannel + " -> so may nhan=" + ack.receivers);
+                        }
+                    } catch (SocketTimeoutException ignored) {
+                    } catch (IOException e) {
+                        if (!active) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            boolean awaitFirstAck(long timeoutMs) {
+                try {
+                    return firstAck.await(timeoutMs, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+
+            void shutdown() {
+                active = false;
+                interrupt();
+                try {
+                    join(800L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
     }
 

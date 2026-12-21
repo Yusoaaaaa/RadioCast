@@ -1,0 +1,13 @@
+[Gui] input=sample.wav | 8000 Hz, 16 bit, 1 kenh, khung 20 ms | 320 byte/khung | relay=127.0.0.1:5030 room=demo03 kenh=1 | speed=1.0 | loop=true | drop=0.0%
+[Gui] [Relay] ACK dang ky gui: room=demo03 kenh=1 -> so may nhan=1
+[Gui] seq=51 daGui=51 bo=0 130.4 kbps (1.0 giay)
+[Gui] seq=102 daGui=102 bo=0 129.1 kbps (2.0 giay)
+[Gui] [Relay] ACK dang ky gui: room=demo03 kenh=1 -> so may nhan=2
+[Gui] seq=153 daGui=153 bo=0 128.8 kbps (3.0 giay)
+[Gui] seq=204 daGui=204 bo=0 128.6 kbps (4.1 giay)
+[Gui] seq=255 daGui=255 bo=0 128.5 kbps (5.1 giay)
+[Gui] seq=306 daGui=306 bo=0 128.4 kbps (6.1 giay)
+[Gui] seq=357 daGui=357 bo=0 128.3 kbps (7.1 giay)
+[Gui] seq=407 daGui=407 bo=0 128.3 kbps (8.1 giay)
+[Gui] seq=458 daGui=458 bo=0 128.3 kbps (9.1 giay)
+[Gui] Ket thuc: daGui=501 bo=0 tongByte=160320 thoiGian=10003 ms

@@ -2,6 +2,7 @@ package io.github.galaxyvn.bt04;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.DatagramSocket;
 import java.net.MulticastSocket;
 import java.net.NetworkInterface;
 import java.net.SocketException;
@@ -27,11 +28,26 @@ final class Protocol {
 
     static final byte TYPE_FORMAT = 'F';
     static final byte TYPE_DATA = 'D';
+    static final byte TYPE_REGISTER = 'R';
+    static final byte TYPE_ACK = 'A';
+
+    static final byte ROLE_SENDER = 'S';
+    static final byte ROLE_RECEIVER = 'C';
 
     // 4 magic + 1 type + 4 sampleRate + 2 bits + 2 channels + 2 frameMs
     static final int FORMAT_LEN = 15;
     // 4 magic + 1 type + 4 seq + 8 sendTimeMs
     static final int DATA_HEAD = 17;
+    // 4 magic + 1 type + 1 role + 1 channel + 1 roomLen + room
+    static final int REGISTER_HEAD = 8;
+    // 4 magic + 1 type + 1 status + 1 receivers + 1 channel + 1 roomLen + room
+    static final int ACK_HEAD = 9;
+
+    static final int MAX_CHANNEL = 2;
+    static final int MAX_ROOM_LEN = 32;
+    static final String DEFAULT_ROOM = "bt04-nhom03";
+    static final int REGISTER_INTERVAL_MS = 2000;
+    static final long REGISTER_TTL_MS = 8000;
 
     private Protocol() {
     }
@@ -83,6 +99,68 @@ final class Protocol {
         }
     }
 
+    /** Goi dang ky cua Sender/Receiver gui toi relay de mo luong unicast. */
+    static final class Registration {
+
+        final byte role;
+        final int channel;
+        final String room;
+
+        Registration(byte role, int channel, String room) {
+            this.role = role;
+            this.channel = channel;
+            this.room = room;
+        }
+    }
+
+    /** ACK relay tra ve: status=0 la da dang ky, receivers la so may nhan trong phong/kenh. */
+    static final class Ack {
+
+        final int status;
+        final int receivers;
+        final int channel;
+        final String room;
+
+        Ack(int status, int receivers, int channel, String room) {
+            this.status = status;
+            this.receivers = receivers;
+            this.channel = channel;
+            this.room = room;
+        }
+
+        boolean ok() {
+            return status == 0;
+        }
+    }
+
+    /** Phong chi gom chu/so/._- de an toan khi in log va lam khoa dinh tuyến. */
+    static boolean validRoom(String room) {
+        if (room == null || room.isEmpty() || room.length() > MAX_ROOM_LEN) {
+            return false;
+        }
+        for (int i = 0; i < room.length(); i++) {
+            char c = room.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-';
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasMagic(byte[] buf, int len) {
+        if (buf == null || len < MAGIC.length + 1) {
+            return false;
+        }
+        for (int i = 0; i < MAGIC.length; i++) {
+            if (buf[i] != MAGIC[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static byte[] formatPacket(Format f) {
         ByteBuffer bb = ByteBuffer.allocate(FORMAT_LEN);
         bb.put(MAGIC).put(TYPE_FORMAT)
@@ -97,15 +175,69 @@ final class Protocol {
         return bb.array();
     }
 
-    /** Tra ve null neu sai dinh danh, khong du byte hoac loai goi la. */
-    static Packet parse(byte[] buf, int len) {
-        if (len < MAGIC.length + 1) {
+    /** M031 + 'R' + role + channel + roomLen + room(UTF-8). */
+    static byte[] registerPacket(byte role, int channel, String room) {
+        byte[] roomBytes = room.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer bb = ByteBuffer.allocate(REGISTER_HEAD + roomBytes.length);
+        bb.put(MAGIC).put(TYPE_REGISTER).put(role).put((byte) channel).put((byte) roomBytes.length).put(roomBytes);
+        return bb.array();
+    }
+
+    /** Tra ve null neu goi khong phai dang ky hop le. */
+    static Registration parseRegister(byte[] buf, int len) {
+        if (!hasMagic(buf, len) || len < REGISTER_HEAD || buf[4] != TYPE_REGISTER) {
             return null;
         }
-        for (int i = 0; i < MAGIC.length; i++) {
-            if (buf[i] != MAGIC[i]) {
-                return null;
-            }
+        byte role = buf[5];
+        if (role != ROLE_SENDER && role != ROLE_RECEIVER) {
+            return null;
+        }
+        int channel = buf[6] & 0xFF;
+        int roomLen = buf[7] & 0xFF;
+        if (channel < 1 || channel > MAX_CHANNEL || roomLen < 1 || roomLen > MAX_ROOM_LEN
+                || len != REGISTER_HEAD + roomLen) {
+            return null;
+        }
+        String room = new String(buf, REGISTER_HEAD, roomLen, StandardCharsets.UTF_8);
+        if (!validRoom(room)) {
+            return null;
+        }
+        return new Registration(role, channel, room);
+    }
+
+    /** M031 + 'A' + status + receivers + channel + roomLen + room(UTF-8). */
+    static byte[] ackPacket(int status, int receivers, int channel, String room) {
+        byte[] roomBytes = room.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer bb = ByteBuffer.allocate(ACK_HEAD + roomBytes.length);
+        bb.put(MAGIC).put(TYPE_ACK).put((byte) status).put((byte) Math.max(0, Math.min(255, receivers)))
+                .put((byte) channel).put((byte) roomBytes.length).put(roomBytes);
+        return bb.array();
+    }
+
+    /** Tra ve null neu goi khong phai ACK hop le. */
+    static Ack parseAck(byte[] buf, int len) {
+        if (!hasMagic(buf, len) || len < ACK_HEAD || buf[4] != TYPE_ACK) {
+            return null;
+        }
+        int status = buf[5] & 0xFF;
+        int receivers = buf[6] & 0xFF;
+        int channel = buf[7] & 0xFF;
+        int roomLen = buf[8] & 0xFF;
+        if (channel < 1 || channel > MAX_CHANNEL || roomLen < 1 || roomLen > MAX_ROOM_LEN
+                || len != ACK_HEAD + roomLen) {
+            return null;
+        }
+        String room = new String(buf, ACK_HEAD, roomLen, StandardCharsets.UTF_8);
+        if (!validRoom(room)) {
+            return null;
+        }
+        return new Ack(status, receivers, channel, room);
+    }
+
+    /** Tra ve null neu sai dinh danh, khong du byte hoac loai goi la. */
+    static Packet parse(byte[] buf, int len) {
+        if (!hasMagic(buf, len)) {
+            return null;
         }
         byte type = buf[MAGIC.length];
         ByteBuffer bb = ByteBuffer.wrap(buf, 0, len);
@@ -226,6 +358,18 @@ final class Protocol {
         ms.joinGroup(new InetSocketAddress(groupAddr, port), nif);
         ms.setSoTimeout(300);
         return ms;
+    }
+
+    /**
+     * Nhan unicast truc tiep (--direct) hoac relay (--relay): bind cong UDP va khong join nhom multicast.
+     * port = 0 cho phep he dieu hanh chon cong trong (nhieu Receiver tren cung mot may).
+     */
+    static DatagramSocket openUnicastReceiver(int port) throws Exception {
+        DatagramSocket ds = new DatagramSocket(null);
+        ds.setReuseAddress(true);
+        ds.bind(new InetSocketAddress(port));
+        ds.setSoTimeout(300);
+        return ds;
     }
 
     static MulticastSocket openSender(NetworkInterface nif, int ttl) throws Exception {

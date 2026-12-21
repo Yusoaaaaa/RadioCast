@@ -1,0 +1,23 @@
+[Relay] UDP relay dang lang nghe 0.0.0.0:5030 (khong can port forwarding tren may khach)
+[Relay]   dia chi noi bo: 172.30.96.1:5030
+[Relay]   dia chi noi bo: 127.0.0.1:5030
+[Relay]   dia chi noi bo: 169.254.83.107:5030
+[Relay]   dia chi noi bo: 192.168.0.226:5030
+[Relay] Khach ket noi outbound bang: --relay <IP-cong-khai>:<port> --room <room> --channel <1|2>
+[Relay] Mo UDP 5030 tren firewall/security group cua may chu. Ctrl+C de dung.
+[Relay] 1s nguoiGui=0 nguoiNhan=1 audioVao=0 daChuyenTiep=0 banSao=0 byte=0 khongCoNguoiNhan=0 la=0
+[Relay] 2s nguoiGui=1 nguoiNhan=1 audioVao=39 daChuyenTiep=39 banSao=39 byte=12821 khongCoNguoiNhan=0 la=0
+[Relay] 3s nguoiGui=1 nguoiNhan=2 audioVao=90 daChuyenTiep=90 banSao=100 byte=33056 khongCoNguoiNhan=0 la=0
+[Relay] 4s nguoiGui=1 nguoiNhan=2 audioVao=141 daChuyenTiep=141 banSao=202 byte=66786 khongCoNguoiNhan=0 la=0
+[Relay] 5s nguoiGui=1 nguoiNhan=2 audioVao=193 daChuyenTiep=193 banSao=306 byte=101190 khongCoNguoiNhan=0 la=0
+[Relay] 6s nguoiGui=1 nguoiNhan=2 audioVao=245 daChuyenTiep=245 banSao=410 byte=135594 khongCoNguoiNhan=0 la=0
+[Relay] 7s nguoiGui=1 nguoiNhan=2 audioVao=296 daChuyenTiep=296 banSao=512 byte=169324 khongCoNguoiNhan=0 la=0
+[Relay] 8s nguoiGui=1 nguoiNhan=2 audioVao=347 daChuyenTiep=347 banSao=614 byte=203054 khongCoNguoiNhan=0 la=0
+[Relay] 9s nguoiGui=1 nguoiNhan=2 audioVao=398 daChuyenTiep=398 banSao=716 byte=236784 khongCoNguoiNhan=0 la=0
+[Relay] 10s nguoiGui=1 nguoiNhan=2 audioVao=449 daChuyenTiep=449 banSao=818 byte=270514 khongCoNguoiNhan=0 la=0
+[Relay] 11s nguoiGui=1 nguoiNhan=2 audioVao=501 daChuyenTiep=501 banSao=922 byte=304918 khongCoNguoiNhan=0 la=0
+[Relay] 12s nguoiGui=1 nguoiNhan=2 audioVao=511 daChuyenTiep=511 banSao=942 byte=311658 khongCoNguoiNhan=0 la=0
+[Relay] 13s nguoiGui=1 nguoiNhan=2 audioVao=511 daChuyenTiep=511 banSao=942 byte=311658 khongCoNguoiNhan=0 la=0
+[Relay] 14s nguoiGui=1 nguoiNhan=2 audioVao=511 daChuyenTiep=511 banSao=942 byte=311658 khongCoNguoiNhan=0 la=0
+
+TONG KET RELAY: cong=5030 thoiGian=15147ms dangKyGui=5 dangKyNhan=12 audioVao=511 goiChuyenTiep=511 banSao=942 byte=311658 khongCoNguoiNhan=0 khongRoNguoiGui=0 goiSai=0 nguoiGuiHienTai=1 nguoiNhanHienTai=2

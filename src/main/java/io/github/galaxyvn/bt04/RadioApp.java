@@ -33,6 +33,9 @@ public final class RadioApp {
                 case "recv":
                     Receiver.run(rest);
                     break;
+                case "relay":
+                    RelayServer.run(rest);
+                    break;
                 default:
                     usage();
             }
@@ -47,10 +50,14 @@ public final class RadioApp {
         System.out.println("      Liet ke card mang ho tro multicast.");
         System.out.println("  send <input1> [<input2>] [--iface <ten>] [--group <ip>] [--port <n>] [--ttl <n>]");
         System.out.println("       input = file.wav hoac 'mic'; [--frame-ms <ms>] [--speed <x>] [--loop] [--drop <%>] [--duration <giay>] [--csv <file>]");
-        System.out.println("       [--unicast <ip:port[,ip:port...]>]  gui unicast thay vi multicast (cho may khac mang qua Tailscale) ");
+        System.out.println("       [--unicast <ip:port[,ip:port...]>]  gui unicast truc tiep (1 kenh), khong can card multicast");
+        System.out.println("       [--relay <host:port> --room <room>] gui qua RelayServer de may nhan o mang khac ket noi ra Internet");
         System.out.println("  recv [--iface <ten>] [--group <ip>] [--port <n>] [--channel <k>] [--jitter <100..500>]");
         System.out.println("       [--conceal on|off] [--drop <%>] [--duration <giay>] [--log <file>] [--csv <file>]");
         System.out.println("       [--switch <kenh>@<giay>]  (tu chuyen kenh sau N giay, hoac go so kenh + Enter khi chay)");
+        System.out.println("       [--direct] nhan unicast truc tiep (khong join multicast) | [--relay <host:port> --room <room>] [--local-port <n>]");
+        System.out.println("  relay [--port <n>] [--duration <giay>] [--csv <file>]");
+        System.out.println("       May chu UDP cong khai: chi can mo 1 cong UDP vao, khong can VPN.");
         System.out.println("  Khong truyen tham so: lay cau hinh trong Config.java (dung khi bam Run trong NetBeans).");
         System.out.println();
         Protocol.listInterfaces();

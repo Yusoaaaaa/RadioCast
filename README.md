@@ -2,242 +2,279 @@
 
 Bài tập nhóm Bài 08 – Lập trình UDP Multicast. Đề của nhóm 03: **BT04 – Phát âm thanh trực tiếp (radio nội bộ)**.
 
-Ứng dụng Java SE 11 dùng `MulticastSocket`/`DatagramPacket` (không dùng thư viện multicast/streaming có sẵn):
+Ứng dụng Java SE 11, chỉ dùng thư viện chuẩn (JDK): `MulticastSocket`, `DatagramSocket`, `DatagramPacket`, `TargetDataLine`, `SourceDataLine`. Không cần VPN, phần mềm mạng ảo hay mở cổng trên máy Sender/Receiver.
 
-- **Sender**: đọc tệp WAV PCM (hoặc thu trực tiếp từ micro qua `TargetDataLine`), chia thành khung (mặc định 20 ms), gửi vào nhóm multicast đúng nhịp bitrate; gửi kèm gói mô tả định dạng định kỳ mỗi 1 giây. Hỗ trợ **2 kênh** (`239.255.3.1` và `239.255.3.2`) cho yêu cầu nâng cao.
-- **Receiver**: nghe nhóm multicast, tự cấu hình theo gói định dạng, đệm jitter theo số thứ tự, bỏ gói đến muộn, phát ra loa bằng `SourceDataLine`; **chuyển kênh 1/2 khi đang chạy** (gõ số kênh + Enter); che lỗi mất gói bằng cách lặp khung trước/im lặng; hiển thị số gói nhận, mất, sai thứ tự, đến muộn, mức bộ đệm.
+## 1. Các chế độ mạng
 
-## Tham số riêng của nhóm 03
+| Chế độ | Lệnh | Khi nào dùng |
+|---|---|---|
+| **Multicast LAN** (mặc định) | `send ...` / `recv ...` | Các máy cùng một LAN, không qua router; đúng mô hình multicast của bài. Kênh 1 `239.255.3.1:5030`, kênh 2 `239.255.3.2:5030`, TTL 1. |
+| **Relay công khai** (khuyên dùng cho demo 3 mạng) | `relay` + `send/recv --relay <IP-công-khai>:<cổng> --room <tên-phòng>` | 3 máy ở 3 mạng khác nhau (Wi-Fi trường, Wi-Fi nhà, hotspot điện thoại...). Mỗi máy chỉ cần **outbound UDP ra Internet**; Relay là một máy chủ có địa chỉ IP công khai. |
+| **Unicast trực tiếp** (tùy chọn) | `send ... --unicast <ip:port,...>` và `recv --direct --port <n>` | Máy gửi gọi trực tiếp tới từng IP:port máy nhận (cùng LAN hoặc mạng định tuyến tới được). Chỉ 1 kênh; không có máy chủ trung gian. |
+
+### Vì sao cần Relay khi 3 máy khác mạng?
+
+- Multicast TTL 1 chỉ đi trong một LAN; router/NAT giữa 3 mạng không chuyển tiếp multicast.
+- Hai máy nhận sau NAT/hotspot không có địa chỉ công khai cố định để Sender gửi thẳng tới.
+- **Relay** là một tiến trình Java chạy trên máy chủ có IP công khai, lắng nghe một cổng UDP (mặc định `5030`). Sender và 2 Receiver chủ động gửi gói đăng ký ra Relay; Relay học địa chỉ nguồn (IP:cổng sau NAT) của từng máy rồi chuyển tiếp từng gói âm thanh của Sender tới cả 2 Receiver cùng `room` + `channel`.
+
+```
+   R1 – Sender (mạng trường)          R3 – Receiver (Wi-Fi nhà)
+   IP LAN 10.x.x.x                    IP LAN 192.168.x.x
+          \                               /
+           \  UDP ra ngoài              /
+            v                           v
+         +-----------------------------------------+
+         | RelayServer – VPS/IP công khai :5030    |
+         | (UDP vào 5030; không cần VPN)           |
+         +-----------------------------------------+
+            ^                           ^
+           /                             \
+   R4 – Receiver (hotspot)          R1 cũng gửi gói âm thanh lên Relay
+   IP LAN 172.20.x.x                Relay nhân bản tới R3 và R4
+```
+
+Mỗi máy khách mở một cổng UDP nội bộ (do hệ điều hành chọn) và gửi REGISTER/âm thanh từ chính cổng đó ra Relay, nên NAT/router nhà tự mở ánh xạ trạng thái cho luồng ra và gói trả về tới đúng máy. Không cần port forwarding hay VPN trên 3 máy demo. Chỉ **máy chủ Relay** cần IP công khai và mở UDP `5030` cả ở firewall hệ điều hành lẫn firewall/security group của nhà cung cấp VPS.
+
+## 2. Tham số riêng của nhóm 03
 
 | Tham số | Giá trị |
 |---|---|
 | Địa chỉ nhóm multicast | `239.255.3.1` |
-| Cổng multicast | `5030` |
-| Cổng phản hồi unicast (nếu có) | `5031` (BT04 không dùng) |
+| Cổng multicast | `5030` (`5000 + 10 × 3`) |
+| Cổng Relay | `5030` UDP trên máy chủ công khai |
+| Cổng phản hồi unicast | `5031` (BT04 không dùng) |
 | Định danh đầu mọi gói | `M031` (4 byte ASCII) |
 | TTL mặc định | `1` |
-| Tỉ lệ mất gói giả lập khi kiểm thử | `5%` = 5% × ((3 mod 3) + 1) |
+| Tỉ lệ mất gói giả lập khi kiểm thử | `5%` |
 | Khung âm thanh mặc định | `20 ms` |
 
-Các hằng số nằm trong `src/main/java/io/github/galaxyvn/bt04/Protocol.java`.
+Hằng số trong `src/main/java/io/github/galaxyvn/bt04/Protocol.java`; cấu hình mặc định cho NetBeans trong `Config.java`.
 
-## Yêu cầu
+## 3. Yêu cầu và biên dịch
 
-- JDK 11 trở lên.
-- (Tùy chọn) Maven hoặc NetBeans để mở project; không bắt buộc.
-- 3 máy trong cùng mạng LAN cho demo thật. Chạy nhiều cửa sổ trên một máy chỉ để kiểm thử.
+- JDK 11 trở lên (`java`, `javac` trong `PATH`). Không bắt buộc Maven/NetBeans.
+- Chạy các lệnh dưới đây **trong thư mục `SourceCode`**.
 
-## Chạy bằng NetBeans (không cần nhập tham số)
-
-NetBeans chạy lớp chính với danh sách tham số rỗng. Khi đó `RadioApp` đọc cấu hình mặc định trong:
-
-`src/main/java/io/github/galaxyvn/bt04/Config.java`
-
-Mở file này, sửa các hằng số rồi bấm Run:
-
-```java
-static final String MODE = "recv";      // "list" | "send" | "recv"
-static final String IFACE = "";         // ten card mang (lay tu MODE = "list"), "" = tu chon
-static final int CHANNEL = 1;           // receiver: kenh 1/2
-static final int SWITCH_TO_CHANNEL = 0; // > 0: tu chuyen kenh sau SWITCH_AFTER_SEC giay
-static final int JITTER_MS = 200;       // 100..500
-static final boolean CONCEAL = true;    // true = lap khung truoc, false = im lang
-static final String[] SEND_INPUTS = {"sample.wav"}; // 1-2 input, moi input la file WAV hoac "mic"
-static final boolean LOOP = true;
-static final double SPEED = 1.0;
-static final long DURATION_SEC = 0;     // 0 = chay den khi bam Stop
-static final double DROP_PERCENT = 0.0; // gia lap mat goi (%)
-static final String SEND_CSV_FILE = "logs/send.csv";
-static final String LOG_FILE = "logs/recv.log";
-static final String RECV_CSV_FILE = "logs/recv.csv";
-```
-
-Cách dùng trong NetBeans:
-
-1. Đặt `MODE = "list"`, Run để xem tên card mạng (ví dụ `wireless_32768`), điền vào `IFACE`.
-2. Máy gửi: đặt `MODE = "send"`, sửa `SEND_INPUTS` (đường dẫn WAV hoặc `"mic"`; đường dẫn tương đối tính từ thư mục project `SourceCode`), bấm Run.
-3. Máy nhận: đặt `MODE = "recv"`, chọn `CHANNEL`/`JITTER_MS`/`CONCEAL`, bấm Run. Muốn tự chuyển kênh khi demo mà không gõ bàn phím: đặt `SWITCH_TO_CHANNEL = 2`, `SWITCH_AFTER_SEC = 5` (hoặc gõ `2` + Enter trong cửa sổ Output nếu console cho nhập).
-4. Chạy bằng dòng lệnh có tham số thì `Config.java` bị bỏ qua, tham số CLI được dùng như bình thường.
-
-## Biên dịch và chạy
-
-Không cần Maven, chạy trong thư mục `SourceCode`:
+Không dùng Maven:
 
 ```
 javac -encoding UTF-8 --release 11 -d out src/main/java/io/github/galaxyvn/bt04/*.java
 java -cp out io.github.galaxyvn.bt04.RadioApp list
 ```
 
-Có Maven (hoặc mở thư mục này bằng NetBeans):
+Tạo JAR chạy được (tiện copy sang máy chủ Relay):
 
 ```
-mvn package
-java -cp target/classes io.github.galaxyvn.bt04.RadioApp list
+jar --create --file bt04-radio.jar --main-class io.github.galaxyvn.bt04.RadioApp -C out .
+java -jar bt04-radio.jar list
 ```
 
-### 1. Liệt kê card mạng
+Có Maven: `mvn package`, rồi thay `java -cp out io.github.galaxyvn.bt04.RadioApp` bằng `java -jar target/bt04-multicast-radio-1.0.0.jar` (hoặc dùng `out`).
+
+## 4. Triển khai Relay trên máy chủ công khai
+
+Cần một máy chủ Linux/Windows có **IPv4 công khai** (VPS, máy chủ lớp, hoặc máy trong mạng có port forwarding UDP 5030). Ví dụ VPS Ubuntu:
+
+1. Mở UDP 5030 tại **security group / firewall của nhà cung cấp** (inbound UDP từ `0.0.0.0/0` tới cổng 5030; có thể giới hạn theo IP trường nếu muốn).
+2. Mở firewall trong máy chủ:
+   ```
+   sudo ufw allow 5030/udp
+   ```
+   Windows Server (PowerShell Administrator):
+   ```
+   New-NetFirewallRule -DisplayName "BT04 Relay UDP 5030" -Direction Inbound -Protocol UDP -LocalPort 5030 -Action Allow
+   ```
+3. Copy `SourceCode` hoặc `bt04-radio.jar` lên máy chủ (JDK 11+). Chạy:
+   ```
+   java -jar bt04-radio.jar relay --port 5030
+   ```
+   Log sẽ báo `UDP relay dang lang nghe 0.0.0.0:5030` và liệt kê IP nội bộ; muốn chạy nền: `nohup java -jar bt04-radio.jar relay --port 5030 > relay.out 2>&1 &`; có thể thêm `--csv logs/relay-public.csv`.
+4. Kiểm tra từ máy khách xem cổng UDP có tới được Relay không (lệnh `nc -u` có thể không đủ tin cậy vì UDP không kết nối; hãy chạy Receiver ở bước 5 và xem log Relay có đếm `register_receiver`/`active_receivers`).
+5. Relay dùng giao thức riêng; mọi gói không bắt đầu `M031`/sai định dạng bị bỏ. Đây là lớp chuyển tiếp cho bài thực hành: **không có mã hóa/xác thực mạnh**. Khi demo nên đặt `--room` khó đoán (tối đa 32 ký tự `a-z A-Z 0-9 _ . -`), không dùng Relay cho dữ liệu nhạy cảm, và tắt Relay sau khi demo (`Ctrl+C`).
+
+## 5. Demo 3 máy ở 3 mạng khác nhau
+
+Giả sử Relay có IP công khai `<RELAY_IP>` (ví dụ `203.0.113.10`), dùng phòng `bai08-nhom03`, cổng `5030`.
+
+### Chuẩn bị chung (trên cả 3 máy)
+
+- Máy có JDK 11+; copy `SourceCode` (hoặc `bt04-radio.jar`). Chạy lệnh trong thư mục `SourceCode`.
+- Ba máy dùng ba mạng khác nhau và đều **ra Internet được**. Ghi lại `ipconfig`/`ip addr`, gateway và tên card mạng để chứng minh 3 mạng khác nhau.
+- Không cần cài VPN, không cần sửa firewall trên 3 máy khách (kết nối UDP do máy khách khởi tạo ra ngoài; nếu mạng trường/nhà chặn UDP ra ngoài hoàn toàn thì đổi mạng hotspot hoặc dùng cổng UDP 443 nếu chính sách cho phép – Relay nhận `--port` tùy chọn).
+- Không cần biết IP LAN của nhau; tất cả chỉ cần `<RELAY_IP>`.
+
+### Bước 1 – Bật Relay (trên VPS/máy chủ)
+
+```
+java -jar bt04-radio.jar relay --port 5030 --csv logs/relay-public.csv
+```
+
+### Bước 2 – Hai máy nhận (R3 ở mạng nhà, R4 ở hotspot)
+
+Mở mỗi máy một cửa sổ, chạy cùng phòng và cùng kênh:
+
+```
+java -cp out io.github.galaxyvn.bt04.RadioApp recv --relay <RELAY_IP>:5030 --room bai08-nhom03 --channel 1 --jitter 200 --log logs/r3-public.log --csv logs/r3-public.csv --duration 90
+```
+
+Trên máy còn lại thay `r3` bằng `r4` (có thể đổi cổng nội bộ bằng `--local-port 6000` nếu cần; mặc định `0` = hệ điều hành tự chọn). Log phải có `Relay ACK: room=bai08-nhom03 ... soMayNhan=...`; nếu chưa có ACK sau 5 s, kiểm tra UDP 5030 ở firewall/security group của Relay hoặc mạng đang chặn UDP.
+
+### Bước 3 – Máy gửi (R1 ở mạng trường)
+
+```
+java -cp out io.github.galaxyvn.bt04.RadioApp send sample.wav --relay <RELAY_IP>:5030 --room bai08-nhom03 --loop --duration 60 --csv logs/r1-public.csv
+```
+
+- Một input → kênh 1. Muốn phát 2 kênh: `send kenh1.wav kenh2.wav --relay ... --room ... --loop` (máy nhận chọn `--channel 1` hoặc `--channel 2`, có thể gõ `2` + Enter khi đang chạy để chuyển kênh).
+- Sender và Receiver cùng phòng/channel mới nhận nhau. Sender in `ACK dang ky ... soMayNhan=2` khi cả 2 máy nhận đã đăng ký; Relay in `forwarded_packets`, `forwarded_copies`, `active_receivers`.
+- Nếu máy gửi dùng chính máy chủ Relay (cùng máy) thì thay `<RELAY_IP>` bằng `127.0.0.1`.
+
+### Bước 4 – Quan sát và chụp minh chứng
+
+- Trên R3/R4: `[Dinh dang]` xuất hiện, dòng `nhan`/`phat` tăng, nghe âm thanh; log `Relay ACK ... soMayNhan=...` và CSV.
+- Trên R1: `[Relay] ACK dang ky gui: ... so may nhan=2`, `[Gui] ... daGui=...`.
+- Trên VPS: log Relay mỗi giây có `active_receivers=2`, `forwarded_copies` ≈ 2 × `forwarded_packets`; CSV `logs/relay-public.csv`.
+- Wireshark (nếu cần): trên R1 lọc `udp.port == 5030` thấy gói `M031` đi tới `<RELAY_IP>`; trên R3/R4 thấy UDP tới từ `<RELAY_IP>:5030` (cổng nguồn 5030, đích là cổng nội bộ máy nhận), payload `M031`. Trên Relay thấy gói vào từ 3 IP công khai của 3 mạng.
+- Ghi lại IP/gateway/tên mạng 3 máy để chứng minh khác mạng. Ba máy không cần cùng LAN hay cùng Wi-Fi.
+
+### Lưu ý khi demo thực tế
+
+- Relay phải đang chạy và UDP 5030 phải đi tới được theo cả hai chiều tới máy khách (NAT của mạng khách cho phép gói trả về của luồng UDP mà máy khách đã mở). Một số mạng công cộng chặn UDP ra ngoài: thử hotspot điện thoại hoặc đổi `--port` Relay/cả hai phía (ví dụ 443 UDP nếu mạng cho phép) – bản thân ứng dụng không phụ thuộc số cổng.
+- `--room` phải giống nhau trên Sender/Receiver; mặc định `bt04-nhom03`. Kênh 1 và 2 tách riêng trong cùng phòng.
+- Chất lượng phụ thuộc RTT/đường truyền từng máy tới Relay. Mạng 4G/Wi-Fi dao động có thể cần tăng `--jitter 300..500`; đây là độ trễ đánh đổi để hạn chế underrun.
+- Với 2 máy nhận, Relay gửi 2 bản copy cho mỗi gói âm thanh (bản gốc Sender→Relay + 2 bản Relay→Receiver). Đây là relay tầng ứng dụng, không phải multicast router.
+
+## 6. Chạy cùng LAN bằng multicast (mô hình gốc)
 
 ```
 java -cp out io.github.galaxyvn.bt04.RadioApp list
+java -cp out io.github.galaxyvn.bt04.RadioApp recv --iface <card-mạng> --channel 1 --jitter 200 --duration 30 --log logs/recv-lan.log --csv logs/recv-lan.csv
+java -cp out io.github.galaxyvn.bt04.RadioApp send sample.wav --iface <card-mạng> --loop --duration 15 --csv logs/send-lan.csv
 ```
 
-Chọn card đang dùng chung LAN (Wi-Fi/Ethernet có IP IPv4). Truyền `--iface <tên>` cho cả Sender và Receiver. Nếu bỏ trống, chương trình tự chọn card multicast đầu tiên có IPv4 (ưu tiên IP không phải link-local).
+- `list` in ra các card có IPv4; truyền `--iface` cho Sender/Receiver. Mặc định tự chọn card multicast có IPv4 không link-local đầu tiên.
+- Mở UDP 5030 trên firewall máy nhận (Windows `netsh advfirewall firewall add rule name="BAI08-M03" dir=in action=allow protocol=UDP localport=5030 profile=any`), hoặc bấm Allow khi Windows hỏi. Linux: `sudo ufw allow 5030/udp`. macOS: cho phép Java/NetBeans nhận kết nối và bật Local Network.
+- Không dùng `--relay`/`--unicast`/`--direct` thì mặc định là multicast LAN. TTL mặc định 1.
 
-### 2. Sender
-
-```
-java -cp out io.github.galaxyvn.bt04.RadioApp send <input1> [<input2>] [--iface <card>] [--loop] \
-    [--group 239.255.3.1] [--port 5030] [--ttl 1] [--frame-ms 20] \
-    [--speed 1.0] [--drop 0] [--duration <giây>] [--csv logs/send.csv]
-```
-
-| Tùy chọn | Ý nghĩa |
-|---|---|
-| `<input1> [<input2>]` | Mỗi input là đường dẫn tệp WAV PCM **hoặc** từ khóa `mic` (thu trực tiếp từ micro `TargetDataLine`, 16 kHz/16-bit/mono). 1 input → kênh 1 (`239.255.3.1`); 2 input → kênh 1 (`239.255.3.1`) và kênh 2 (`239.255.3.2`), cùng cổng 5030 |
-| `--loop` | Phát lặp lại tệp WAV từ đầu (tiện cho máy vào giữa chừng; micro không lặp) |
-| `--speed <x>` | Tốc độ so với bitrate gốc: `1.0` bình thường, `2.0` gấp đôi, `0.5` chậm một nửa |
-| `--ttl <n>` | TTL multicast (mặc định 1; thử `0` để quan sát) |
-| `--drop <phần trăm>` | Giả lập bỏ gói ngẫu nhiên phía gửi (chỉ để thử che lỗi; không thay thế clumsy khi đo) |
-| `--duration <giây>` | Tự dừng sau số giây (0 = chạy đến hết tệp hoặc Ctrl+C) |
-| `--csv <file>` | Ghi `seq,send_ms` từng khung đã gửi (2 kênh: tự thêm `-ch1`, `-ch2` vào tên tệp) |
-
-Ví dụ phát 2 kênh (kênh 1 từ WAV, kênh 2 từ micro):
+### Tùy chọn Sender
 
 ```
-java -cp out io.github.galaxyvn.bt04.RadioApp send nhac.wav mic --iface <card> --loop
+send <input1> [<input2>] [--iface <card>] [--group 239.255.3.1] [--port 5030] [--ttl 1]
+     [--frame-ms 20] [--speed 1.0] [--loop] [--drop 0..100] [--duration <giây>] [--csv <file>]
+     [--relay <host:port> [--room <phòng>]]
+     [--unicast <ip:port[,ip:port...]>]
 ```
 
-Muốn đổi địa chỉ nhóm: `--group 239.255.3.1` là octet cuối `.1`; với 2 kênh, chương trình giữ 3 octet đầu và đổi octet cuối thành `1` và `2`.
+- Input: đường dẫn WAV PCM hoặc `mic` (micro 16 kHz/16-bit/mono, 20 ms = 640 byte/khung). 1 input → kênh 1; 2 input → kênh 1 và kênh 2 (mỗi kênh một luồng).
+- `--relay <IP-công-khai>:<cổng>`: gửi qua RelayServer tới các Receiver trong cùng phòng. Không cần `--iface`.
+- `--unicast ip:port[,ip:port...]`: gửi trực tiếp 1 bản tới từng đích; chỉ dùng cho 1 input (1 kênh), không thể kết hợp `--relay`. Dùng khi 2 máy định tuyến trực tiếp được tới nhau.
+- `--loop` lặp lại WAV; `--speed 2.0`/`0.5` thay đổi nhịp gửi; `--drop` bỏ gói ngẫu nhiên để thử che lỗi; `--csv` ghi `seq,send_ms`.
+- `--relay` và `--unicast` loại trừ nhau; `--room` chỉ hợp lệ với `--relay` (1–32 ký tự `a-z A-Z 0-9 _ . -`).
 
-### 2b. Gửi unicast tới máy nhận ở mạng khác (ví dụ qua Tailscale)
-
-Mặc định Sender gửi multicast trong LAN. Nếu cần máy nhận ở mạng khác (ví dụ điện thoại phát hotspot, 2 laptop nhận vào hotspot) thì dùng tùy chọn `--unicast` để gửi trực tiếp UDP unicast tới từng máy nhận qua Tailscale (như Bai07):
+### Tùy chọn Receiver
 
 ```
-java -cp out io.github.galaxyvn.bt04.RadioApp send nhac.wav --iface wireless_32768 \
-    --unicast 100.x.y.z:5030,100.a.b.c:5030 --loop
+recv [--iface <card>] [--group 239.255.3.1] [--port 5030] [--channel 1|2] [--jitter 100..500]
+     [--conceal on|off] [--drop 0..100] [--duration <giây>] [--log <file>] [--csv <file>]
+     [--switch <kênh>@<giây>]
+     [--relay <host:port> --room <phòng> [--local-port 0]]
+     [--direct --port <n>]
 ```
 
-Hoặc trong `Config.java`:
+- `--relay <IP>:<cổng>`: nhận qua RelayServer. Máy nhận tự đăng ký địa chỉ nguồn với Relay, mở cổng UDP nội bộ (mặc định 0 = tự chọn). Không cần `--iface`/`--group`.
+- `--direct --port <n>`: nhận unicast trực tiếp tại cổng cố định `<n>` (không join multicast). Mỗi tiến trình Receiver trên cùng máy cần cổng riêng nếu nhận direct; `--local-port` chỉ dùng cho relay.
+- `--channel`: chuyển kênh khi đang chạy bằng cách gõ `1`/`2` + Enter, hoặc `--switch 2@5` tự chuyển sau 5 s.
+- `--jitter 100..500` ms: kích thước bộ đệm jitter; `--conceal on` lặp khung trước khi mất gói, `off` chèn im lặng; `--drop` giả lập mất gói phía nhận; `--log`/`--csv` ghi sự kiện/lịch sử khung.
+- Máy không có thiết bị âm thanh: Receiver tự chuyển sang chế độ không phát loa nhưng vẫn đếm/đệm theo thời gian.
+
+### Tùy chọn Relay
+
+```
+relay [--port 5030] [--duration <giây>] [--csv <file>]
+```
+
+Relay lắng nghe UDP mọi IPv4 trên `<port>`, định tuyến theo `(room, channel)` và vai trò. Chạy `relay` không tham số là vô hạn (Ctrl+C in tổng kết). `--csv` ghi mỗi giây: `time_ms,active_senders,active_receivers,register_sender,register_receiver,audio_in,forwarded_packets,forwarded_copies,forwarded_bytes,no_receiver,unknown_sender,invalid`.
+
+## 7. Chạy thử nhanh trên một máy (loopback) – kiểm chứng mã nguồn
+
+Trong một máy Windows có thể mở 4 cửa sổ PowerShell tại `SourceCode`. Thứ tự dưới đây tạo thêm tình huống **Receiver thứ hai vào muộn**: R1 đăng ký trước khi Sender phát, R2 đăng ký khoảng 1,5 giây sau khi Sender bắt đầu.
+
+```
+# 1) Relay (chạy trước)
+java -cp out io.github.galaxyvn.bt04.RadioApp relay --port 5030 --duration 15 --csv logs/TC15-relay-local.csv > logs/TC15-relay-local.out 2>&1
+
+# 2) Receiver R1 (chạy sau Relay khoảng 0,6 giây)
+java -cp out io.github.galaxyvn.bt04.RadioApp recv --relay 127.0.0.1:5030 --room demo03 --channel 1 --jitter 200 --duration 14 --log logs/TC15-relay-local-r1.log --csv logs/TC15-relay-local-r1.csv
+
+# 3) Sender (chạy sau R1 khoảng 0,6 giây)
+java -cp out io.github.galaxyvn.bt04.RadioApp send sample.wav --relay 127.0.0.1:5030 --room demo03 --loop --duration 10 --csv logs/TC15-relay-local-send.csv
+
+# 4) Receiver R2 (chạy sau Sender khoảng 1,5 giây)
+java -cp out io.github.galaxyvn.bt04.RadioApp recv --relay 127.0.0.1:5030 --room demo03 --channel 1 --jitter 200 --duration 10 --log logs/TC15-relay-local-r2.log --csv logs/TC15-relay-local-r2.csv
+```
+
+Kết quả đã chạy trên mã nguồn cuối (xem `DEVLOG.md` mục TC15, `logs/TC15-relay-local*`):
+
+- **Sender:** `daGui=501`, `bo=0`, `tongByte=160320`, thời gian 10003 ms; log nhận ACK báo `so may nhan=1` rồi `so may nhan=2` khi R2 vào muộn.
+- **Relay:** `dangKyGui=5`, `dangKyNhan=12` (đăng ký được làm mới trong suốt phiên), `audioVao=511` (501 DATA + 10 FORMAT), `goiChuyenTiep=511`, `banSao=942`, `byte=311658`, `khongCoNguoiNhan=0`, `goiSai=0`, `nguoiGuiHienTai=1`, `nguoiNhanHienTai=2`.
+- **R1:** `nhan=501`, `phat=470`, `mat=0`, `saiThuTu=0`, `muon=0`, `trung=0`, `saiDinhDanh=0`, `saiDoDai=0`, `dropGiaLap=0`, `che=0`, `tongByte=160320`; tổng kết ngay khi kết thúc chưa phát hết hàng đợi jitter (`rong=163`, `boQuaKhoiDong=31`).
+- **R2 (vào muộn):** `nhan=399`, `phat=362`, `mat=0`, các bộ đếm lỗi/trùng/muộn `=0`, `chuaCoDinhDang=24` (các khung DATA tới trước khi R2 nhận được FORMAT đầu tiên), `rong=67`, `boQuaKhoiDong=37`, `tongByte=127680`. Số khung nhận ít hơn R1 vì R2 vào muộn và thời lượng chạy ngắn hơn, không phải mất gói.
+
+Thời gian chạy trên máy này bao gồm độ trễ khởi động tiến trình; không phải phép đo chất lượng mạng thật.
+
+Kiểm tra unicast trực tiếp trên một máy (TC16, chạy lại trên mã nguồn cuối): 2 Receiver `recv --direct --port 5030 --jitter 200 --duration 9 ...` và `recv --direct --port 5031 --jitter 200 --duration 9 ...`, sau đó Sender `send sample.wav --unicast 127.0.0.1:5030,127.0.0.1:5031 --loop --duration 6`. Kết quả `logs/TC16-direct-unicast*`: Sender `daGui=301`, `bo=0`, `tongByte=96320`; cả hai Receiver `nhan=301`, `phat=260`, `mat=0`, `saiThuTu=0`, `muon=0`, `trung=0`, `saiDinhDanh=0`, `saiDoDai=0`, `dropGiaLap=0`, `tongByte=96320`.
+
+Kiểm tra Relay hai kênh và chuyển kênh động (TC17, `logs/TC17-relay-switch*`): Sender phát `sample.wav` kênh 1 (8000 Hz, 320 byte/khung) và `chan2.wav` kênh 2 (11025 Hz, 440 byte/khung), mỗi kênh `daGui=401`, `bo=0`. R1 bắt đầu kênh 1 rồi `--switch 2@5`; R2 ở kênh 2. Sau khi R1 chuyển sang kênh 2, Sender kênh 1 nhận ACK `1 → 0` máy nhận, kênh 2 nhận `1 → 2`; R1 nhận FORMAT 8000 Hz rồi FORMAT 11025 Hz và kết thúc `nhan=352`, `mat=0`; R2 kết thúc `nhan=401`, `mat=0`. Relay: `dangKyGui=8`, `dangKyNhan=11`, `audioVao=818`, `goiChuyenTiep=622`, `banSao=818`, `khongCoNguoiNhan=196` (khoảng thời gian kênh 1 không còn máy nhận), `goiSai=0`, `nguoiGuiHienTai=2`.
+
+Lưu ý: các log loopback chứng minh luồng gói/định dạng/relay hoạt động, **không** thay thế minh chứng chạy trên 3 máy vật lý ở 3 mạng. Các nội dung này được ghi rõ trong `DEVLOG.md` và báo cáo.
+
+## 8. Cấu hình chạy bằng NetBeans (`Config.java`)
+
+NetBeans chạy lớp chính không kèm tham số; khi đó `RadioApp` đọc `Config.java`. Sửa trực tiếp các hằng rồi bấm Run:
+
 ```java
-static final String UNICAST_TARGETS = "100.x.y.z:5030,100.a.b.c:5030";
+static final String MODE = "list";       // "list" | "send" | "recv" | "relay"
+static final String IFACE = "";          // card mạng multicast (lấy từ MODE="list"), "" = tự chọn
+static final String RELAY = "";          // ví dụ "203.0.113.10:5030" khi dùng relay; "" nếu không
+static final String ROOM = Protocol.DEFAULT_ROOM;
+static final int PORT = 5030;
+static final String[] SEND_INPUTS = {"sample.wav"}; // WAV hoặc "mic"; 2 phần tử = 2 kênh
+static final String UNICAST_TARGETS = ""; // "ip:port,..." khi không dùng relay
+static final int CHANNEL = 1;
+static final int SWITCH_TO_CHANNEL = 0;   // >0: tự chuyển sau SWITCH_AFTER_SEC giây
+static final int JITTER_MS = 200;         // 100..500
+static final boolean CONCEAL = true;
+static final boolean DIRECT_RECV = false;
+static final long DURATION_SEC = 0;       // 0 = vô hạn/Ctrl+C
 ```
 
-Chuẩn bị:
-1. Cài Tailscale và đăng nhập cùng tailnet (hoặc chia sẻ thiết bị như Bai07) trên máy MSI và 2 laptop nhận; chạy `tailscale ip -4` trên mỗi máy nhận để lấy IP `100.x.x.x`.
-2. 2 laptop nhận kết nối hotspot/Wi-Fi của mình, chạy Receiver bình thường (`--iface <tên card Wi-Fi>`); socket lắng nghe UDP cổng 5030 nhận được cả unicast (không cần join nhóm multicast). Mở firewall UDP 5030 trên máy nhận (Windows rule `profile=any`; macOS cho phép Java và bật Local Network).
-3. Chạy Sender với `--unicast <IP-Tailscale-máy-nhận-1>:5030,<IP-Tailscale-máy-nhận-2>:5030`. Khi có `--unicast`, Sender gửi unicast thay vì multicast (không gửi kèm multicast); chỉ dùng cho 1 kênh âm thanh.
-4. Kiểm chứng: Receiver hiện `[Dinh dang]` và `nhan` tăng; Wireshark trên MSI/Receiver thấy UDP cổng 5030 tới địa chỉ `100.x` (trên đường đi được Tailscale mã hóa WireGuard).
+Có tham số dòng lệnh thì `Config` bị bỏ qua. Có `RELAY` thì Sender/Receiver tự dùng `--relay` + `--room`; `DIRECT_RECV` chỉ dùng khi không có `RELAY`.
 
-Lưu ý: theo yêu cầu chính thức BT04, demo nên dùng multicast trong cùng LAN; `--unicast` chỉ là tùy chọn phụ khi muốn demo 2 máy nhận ở mạng khác mà không cần relay.
-
-### 3. Receiver
-
-```
-java -cp out io.github.galaxyvn.bt04.RadioApp recv [--iface <card>] [--channel 1|2] \
-    [--group 239.255.3.1] [--port 5030] [--jitter 200] [--conceal on|off] \
-    [--drop 0] [--duration <giây>] [--log logs/recv.log] [--csv logs/recv.csv]
-```
-
-| Tùy chọn | Ý nghĩa |
-|---|---|
-| `--channel <k>` | Vào kênh `k` lúc khởi động: `239.255.3.<k>` (k = 1 hoặc 2). **Khi đang chạy, gõ `1` hoặc `2` rồi Enter để chuyển kênh** (leave nhóm cũ, join nhóm mới, tự cấu hình lại theo FORMAT) |
-| `--jitter <ms>` | Kích thước bộ đệm jitter, 100–500 ms (mặc định 200) |
-| `--conceal on\|off` | `on`: lặp khung trước khi mất gói; `off`: chèn im lặng (mặc định `on`) |
-| `--drop <phần trăm>` | Giả lập bỏ gói ngẫu nhiên phía nhận (chỉ để thử che lỗi/jitter) |
-| `--duration <giây>` | Tự dừng và in tổng kết (0 = chạy đến Ctrl+C) |
-| `--log <file>` | Ghi sự kiện (sai định danh, đổi định dạng, tổng kết) |
-| `--csv <file>` | Ghi `seq,send_ms,recv_ms,status` (`recv`/`late`/`dup`/`drop`) |
-
-Máy không có thiết bị âm thanh: Receiver tự chuyển sang chế độ không phát ra loa nhưng vẫn chạy đủ bộ đệm thời gian và các bộ đếm.
-
-### 4. Chạy thử nhanh trên một máy (kiểm thử)
-
-Tạo tệp WAV 8 kHz mono 16-bit bằng Python (hoặc dùng bất kỳ WAV nào):
-
-```python
-import wave, math, struct
-sr = 8000
-w = wave.open("test.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
-w.writeframes(b"".join(struct.pack("<h", int(12000*math.sin(2*math.pi*440*i/sr))) for i in range(sr*4)))
-w.close()
-```
-
-Cửa sổ 1 (Receiver):
-
-```
-java -cp out io.github.galaxyvn.bt04.RadioApp recv --iface wireless_32768 --jitter 200 --duration 6 --log logs/recv.log
-```
-
-Cửa sổ 2 (Sender):
-
-```
-java -cp out io.github.galaxyvn.bt04.RadioApp send test.wav --iface wireless_32768 --loop --duration 4
-```
-
-## Kiểm thử trên ≥ 3 máy trong LAN
-
-1. Trên mỗi máy: chạy `list` để lấy tên card mạng (ví dụ `wlan0`, `eth0`, `Wi-Fi`, `wireless_32768`); ghi lại hostname + IP (`ipconfig` / `ip addr`).
-2. Mở tường lửa Windows cho Java/UDP cổng 5030 (chỉ cần trên máy nhận, nhưng mở trên cả máy gửi để chắc chắn):
-
-```
-netsh advfirewall firewall add rule name="BAI08-M03" dir=in action=allow protocol=UDP localport=5030 profile=any
-```
-
-Mạng Wi-Fi trường thường được Windows xếp loại **Public** (Inbound = Block). Nếu không gõ được lệnh trên (không có quyền Administrator), lần đầu chạy Receiver hãy bấm **Allow access** khi Windows hỏi firewall và tích cả mạng Public.
-
-Linux: `sudo ufw allow 5030/udp`.
-
-**macOS (MacBook):** firewall của macOS chặn theo ứng dụng, không theo cổng, nên không dùng lệnh `netsh`. Cách làm:
-
-1. Kiểm tra firewall: `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` (hoặc System Settings → Network → Firewall).
-2. Cho phép Java nhận kết nối (chạy trong Terminal, cần quyền admin):
-   ```
-   JAVA_BIN="$(/usr/libexec/java_home)/bin/java"
-   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add "$JAVA_BIN"
-   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$JAVA_BIN"
-   ```
-   Nếu chạy trong NetBeans với JDK riêng của NetBeans, thêm đúng đường dẫn `java` mà NetBeans đang dùng (hoặc vào System Settings → Network → Firewall → Options → bấm `+` chọn ứng dụng Java/NetBeans → Allow incoming connections).
-3. macOS 15+ (Sequoia): vào **System Settings → Privacy & Security → Local Network**, bật cho Terminal/NetBeans/Java để app được gửi/nhận multicast trong mạng LAN. Khi chạy lần đầu macOS sẽ hỏi “allow … to find and connect to devices on your local network” → bấm **Allow**.
-4. Tên card Wi-Fi trên macOS thường là `en0`; vẫn chạy `list` để lấy đúng tên (ví dụ `en0 - Wi-Fi [192.168.x.x]`) rồi điền `IFACE` = `en0` hoặc `--iface en0`. Kiểm tra đã join nhóm: `netstat -g`.
-
-3. Kiểm chứng máy đã tham gia nhóm multicast:
-   - Windows: `netsh interface ipv4 show joins`
-   - Linux: `ip maddr show`
-   - macOS: `netstat -g`
-4. Wireshark bộ lọc: `ip.dst == 239.255.3.1 && udp.port == 5030`; xem IGMP bằng `igmp`.
-5. Kịch bản bắt buộc của đề (xem thêm bảng trong `DEVLOG.md` và báo cáo):
-   - **TC01/TC07**: 3 máy nghe cùng lúc; một máy vào giữa chừng vẫn tự cấu hình đúng định dạng.
-   - **TC02/TC03**: bật mất gói 5% bằng clumsy trên máy nhận (Drop, Chance = 5%, Filter `udp.DstPort == 5030`), quan sát bộ đếm mất gói và so sánh `--conceal on` và `--conceal off`.
-   - **TC04**: chạy với `--jitter 100`, `200`, `300`, `500` (ít nhất 3 giá trị) để lập bảng độ trễ / số lần mất gói.
-   - **TC05/TC06**: Sender `--speed 2.0` (gấp đôi bitrate) và `--speed 0.5` (chậm một nửa), ghi hiện tượng bộ đệm/underrun.
-   - **TC08/TC10**: gửi gói sai định danh vào nhóm (bị bỏ và ghi log); gói đến muộn bị bỏ.
-   - **TC13** (nâng cao): Sender phát 2 kênh (`send kenh1.wav kenh2.wav --loop`), Receiver chạy `--channel 1`, gõ `2` + Enter để chuyển sang kênh 2 khi đang phát (định dạng kênh 2 khác kênh 1 để thấy tự cấu hình lại).
-   - **TC14** (nâng cao): Sender phát trực tiếp từ micro (`send mic`), Receiver vào kênh 1 và nhận đúng định dạng 16000 Hz/16-bit/mono.
-
-Lưu ý mạng Wi-Fi trường có thể chặn multicast giữa các máy. Nếu Wireshark trên máy gửi thấy gói ra nhưng máy nhận không thấy, ghi lại hiện tượng vào báo cáo và thử dùng router/điện thoại phát Wi-Fi riêng (đề cũng gợi ý như vậy).
-
-## Cấu trúc thư mục
+## 9. Cấu trúc thư mục và tài liệu
 
 ```
 SourceCode/
 ├── pom.xml
-├── README.md       hướng dẫn chạy
-├── PROTOCOL.md     định dạng gói tin, sơ đồ thành phần, thuật toán
-├── DEVLOG.md       nhật ký phát triển + kiểm thử
-├── logs/           log, CSV kiểm thử mẫu (chạy loopback 1 máy)
+├── README.md       hướng dẫn chạy, triển khai relay, demo 3 mạng
+├── PROTOCOL.md     định dạng gói, giao thức relay, thuật toán
+├── DEVLOG.md       nhật ký phát triển + kết quả kiểm thử
+├── logs/           log/CSV các lần chạy loopback trên 1 máy
 └── src/main/java/io/github/galaxyvn/bt04/
-    ├── RadioApp.java   điểm vào (list/send/recv)
-    ├── Protocol.java   tham số nhóm 03 + đóng/cắt gói + chọn card mạng
-    ├── Cli.java        đọc tham số dòng lệnh
-    ├── Sender.java     đọc WAV, phát theo nhịp
-    └── Receiver.java   nhận, jitter buffer, phát loa, che lỗi, thống kê
+    ├── RadioApp.java      điểm vào (list | send | recv | relay)
+    ├── Config.java        cấu hình mặc định cho NetBeans
+    ├── Cli.java           đọc tham số dòng lệnh
+    ├── Protocol.java      hằng số nhóm 03, đóng/cắt gói FORMAT/DATA/REGISTER/ACK
+    ├── Sender.java        đọc WAV/mic, phát theo nhịp (multicast/unicast/relay)
+    ├── Receiver.java      nhận, jitter buffer, phát loa, che lỗi, chuyển kênh, relay
+    └── RelayServer.java   máy chủ chuyển tiếp UDP cho các máy khác mạng
 ```
 
-Chi tiết định dạng gói và thuật toán: [PROTOCOL.md](PROTOCOL.md). Nhật ký làm bài và kết quả kiểm thử: [DEVLOG.md](DEVLOG.md).
+Chi tiết định dạng gói và thuật toán: [PROTOCOL.md](PROTOCOL.md). Lịch sử và kết quả kiểm thử: [DEVLOG.md](DEVLOG.md).
 
-## Ghi chú
+## 10. Ghi chú kỹ thuật
 
-- Các `.log/.csv/.out` trong `logs/` là kết quả chạy loopback trên **một máy** (kiểm thử chức năng, không dùng làm minh chứng demo nhiều máy).
-- Trên Windows với JDK mới, `setNetworkInterface()` có thể ném lỗi `Invalid argument: setsockopt` ở chế độ dual-stack; `RadioApp` đặt `java.net.preferIPv4Stack=true` trước khi dùng mạng để tránh lỗi này (ghi chi tiết trong `DEVLOG.md`).
-- BT04 không gửi gói phản hồi unicast nên cổng 5031 chưa sử dụng.
+- Các `.log/.csv/.out` trong `logs/` là kết quả chạy loopback trên **một máy**; không dùng làm minh chứng cho 3 máy thật.
+- `RadioApp` đặt `java.net.preferIPv4Stack=true` trước khi dùng mạng để tránh `Invalid argument: setsockopt` khi JDK chạy dual-stack trên Windows. Ứng dụng chỉ dùng IPv4.
+- Khi Relay chuyển tiếp, IP nguồn của gói tới Receiver là IP của Relay, cổng nguồn là cổng Relay; Receiver chỉ chấp nhận ACK từ Relay đã cấu hình. Relay chỉ chuyển FORMAT/DATA từ Sender đã đăng ký tới Receiver đã đăng ký trong cùng phòng/kênh.
+- Relay là thành phần do nhóm tự viết trong bài; không phụ thuộc dịch vụ bên ngoài, không dùng VPN. Vì là đồ án học tập, giao thức không mã hóa; không dùng cho dữ liệu thật/nhạy cảm trên Internet công cộng.
