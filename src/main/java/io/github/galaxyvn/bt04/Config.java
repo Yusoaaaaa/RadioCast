@@ -22,7 +22,7 @@ final class Config {
 
     // ==== Sender ====
     // Moi phan tu la duong dan WAV hoac "mic"; 1 phan tu = kenh 1, 2 phan tu = kenh 1 + kenh 2
-    static final String[] SEND_INPUTS = {"sample.wav", "mic"};
+    static final String[] SEND_INPUTS = {"sample.wav"};
     static final boolean LOOP = true;
     static final int FRAME_MS = 20;
     static final double SPEED = 1.0;       // 1.0 binh thuong, 2.0 gap doi, 0.5 nua toc do

@@ -42,7 +42,7 @@ static final int CHANNEL = 1;           // receiver: kenh 1/2
 static final int SWITCH_TO_CHANNEL = 0; // > 0: tu chuyen kenh sau SWITCH_AFTER_SEC giay
 static final int JITTER_MS = 200;       // 100..500
 static final boolean CONCEAL = true;    // true = lap khung truoc, false = im lang
-static final String[] SEND_INPUTS = {"sample.wav", "mic"}; // 1-2 input, moi input la file WAV hoac "mic"
+static final String[] SEND_INPUTS = {"sample.wav"}; // 1-2 input, moi input la file WAV hoac "mic"
 static final boolean LOOP = true;
 static final double SPEED = 1.0;
 static final long DURATION_SEC = 0;     // 0 = chay den khi bam Stop
