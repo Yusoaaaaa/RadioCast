@@ -166,6 +166,19 @@ Mạng Wi-Fi trường thường được Windows xếp loại **Public** (Inbou
 
 Linux: `sudo ufw allow 5030/udp`.
 
+**macOS (MacBook):** firewall của macOS chặn theo ứng dụng, không theo cổng, nên không dùng lệnh `netsh`. Cách làm:
+
+1. Kiểm tra firewall: `/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate` (hoặc System Settings → Network → Firewall).
+2. Cho phép Java nhận kết nối (chạy trong Terminal, cần quyền admin):
+   ```
+   JAVA_BIN="$(/usr/libexec/java_home)/bin/java"
+   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add "$JAVA_BIN"
+   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$JAVA_BIN"
+   ```
+   Nếu chạy trong NetBeans với JDK riêng của NetBeans, thêm đúng đường dẫn `java` mà NetBeans đang dùng (hoặc vào System Settings → Network → Firewall → Options → bấm `+` chọn ứng dụng Java/NetBeans → Allow incoming connections).
+3. macOS 15+ (Sequoia): vào **System Settings → Privacy & Security → Local Network**, bật cho Terminal/NetBeans/Java để app được gửi/nhận multicast trong mạng LAN. Khi chạy lần đầu macOS sẽ hỏi “allow … to find and connect to devices on your local network” → bấm **Allow**.
+4. Tên card Wi-Fi trên macOS thường là `en0`; vẫn chạy `list` để lấy đúng tên (ví dụ `en0 - Wi-Fi [192.168.x.x]`) rồi điền `IFACE` = `en0` hoặc `--iface en0`. Kiểm tra đã join nhóm: `netstat -g`.
+
 3. Kiểm chứng máy đã tham gia nhóm multicast:
    - Windows: `netsh interface ipv4 show joins`
    - Linux: `ip maddr show`
