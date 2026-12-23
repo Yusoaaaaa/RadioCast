@@ -147,10 +147,10 @@ final class RelayServer {
         }, "relay-shutdown"));
 
         System.out.println("[Relay] UDP relay dang lang nghe 0.0.0.0:" + port + " (khong can port forwarding tren may khach)");
-        for (String ip : localIpv4()) {
-            System.out.println("[Relay]   dia chi noi bo: " + ip + ":" + port);
+        for (String ip : localIpv4(port)) {
+            System.out.println("[Relay]   dia chi: " + ip);
         }
-        System.out.println("[Relay] Khach ket noi outbound bang: --relay <IP-cong-khai>:<port> --room <room> --channel <1|2>");
+        System.out.println("[Relay] Khach ket noi bang: --relay <IP>:<port> --room <room> --channel <1|2>");
         System.out.println("[Relay] Mo UDP " + port + " tren firewall/security group cua may chu. Ctrl+C de dung.");
 
         byte[] buf = new byte[65535];
@@ -348,7 +348,7 @@ final class RelayServer {
         }
     }
 
-    private static List<String> localIpv4() {
+    private static List<String> localIpv4(int port) {
         List<String> result = new ArrayList<>();
         try {
             for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -357,7 +357,8 @@ final class RelayServer {
                 }
                 for (InetAddress a : Collections.list(ni.getInetAddresses())) {
                     if (a.getAddress().length == 4) {
-                        result.add(a.getHostAddress());
+                        String tag = Protocol.isTailscaleIp(a) ? " (Tailscale)" : "";
+                        result.add(a.getHostAddress() + ":" + port + tag);
                     }
                 }
             }

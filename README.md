@@ -10,7 +10,8 @@ Bài tập nhóm Bài 08 – Lập trình UDP Multicast. Đề của nhóm 03: *
 |---|---|---|
 | **Multicast LAN** (mặc định) | `send ...` / `recv ...` | Các máy cùng một LAN, không qua router; đúng mô hình multicast của bài. Kênh 1 `239.255.3.1:5030`, kênh 2 `239.255.3.2:5030`, TTL 1. |
 | **Relay công khai** (khuyên dùng cho demo 3 mạng) | `relay` + `send/recv --relay <IP-công-khai>:<cổng> --room <tên-phòng>` | 3 máy ở 3 mạng khác nhau (Wi-Fi trường, Wi-Fi nhà, hotspot điện thoại...). Mỗi máy chỉ cần **outbound UDP ra Internet**; Relay là một máy chủ có địa chỉ IP công khai. |
-| **Unicast trực tiếp** (tùy chọn) | `send ... --unicast <ip:port,...>` và `recv --direct --port <n>` | Máy gửi gọi trực tiếp tới từng IP:port máy nhận (cùng LAN hoặc mạng định tuyến tới được). Chỉ 1 kênh; không có máy chủ trung gian. |
+| **Unicast trực tiếp** (tùy chọn) | `send ... --unicast <ip:port,...>` và `recv --direct --port <n>` | Máy gửi gọi trực tiếp tới từng IP:port máy nhận (cùng LAN, hoặc **Tailscale `100.x.y.z`**). Chỉ 1 kênh; không có máy chủ trung gian. |
+| **Tailscale** (test từ xa không cần VPS) | `relay` trên 1 máy Tailscale + `--relay <IP-Tailscale>:5030` (hoặc `--unicast`/`--direct`) | Tailscale không truyền multicast (`239.255.3.1`), nên dùng unicast qua IP `100.x.y.z` của Tailscale. |
 
 ### Vì sao cần Relay khi 3 máy khác mạng?
 

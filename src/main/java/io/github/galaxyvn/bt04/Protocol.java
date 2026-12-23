@@ -306,6 +306,30 @@ final class Protocol {
         return false;
     }
 
+    /** Nhan dien card ao Tailscale (IP 100.64.0.0/10 hoac ten card chua "Tailscale"). */
+    static boolean isTailscale(NetworkInterface ni) {
+        String dn = ni.getDisplayName();
+        if (dn != null && dn.toLowerCase().contains("tailscale")) {
+            return true;
+        }
+        for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+            if (isTailscaleIp(a)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isTailscaleIp(InetAddress a) {
+        byte[] b = a.getAddress();
+        if (b.length != 4) {
+            return false;
+        }
+        int first = b[0] & 0xFF;
+        int second = b[1] & 0xFF;
+        return first == 100 && second >= 64 && second <= 127;
+    }
+
     static void listInterfaces() {
         List<NetworkInterface> list = usableInterfaces();
         if (list.isEmpty()) {
@@ -313,7 +337,8 @@ final class Protocol {
             return;
         }
         for (NetworkInterface ni : list) {
-            System.out.println(ni.getName() + " - " + ni.getDisplayName() + " " + ipv4List(ni));
+            String note = isTailscale(ni) ? " (Tailscale - dung --relay/--unicast, khong ho tro multicast)" : "";
+            System.out.println(ni.getName() + " - " + ni.getDisplayName() + " " + ipv4List(ni) + note);
         }
     }
 
@@ -327,13 +352,18 @@ final class Protocol {
         return ips.toString();
     }
 
-    /** Chon card theo ten/displayName; bo trong thi lay card dau tien hop le. */
+    /** Chon card theo ten/displayName; bo trong thi lay card IPv4 that dau tien (uu tien bo qua Tailscale cho multicast). */
     static NetworkInterface chooseInterface(String name) throws Exception {
         List<NetworkInterface> list = usableInterfaces();
         if (list.isEmpty()) {
             throw new IllegalStateException("Khong co card mang nao ho tro multicast.");
         }
         if (name == null || name.isEmpty()) {
+            for (NetworkInterface ni : list) {
+                if (hasRoutableIpv4(ni) && !isTailscale(ni)) {
+                    return ni;
+                }
+            }
             for (NetworkInterface ni : list) {
                 if (hasRoutableIpv4(ni)) {
                     return ni;
