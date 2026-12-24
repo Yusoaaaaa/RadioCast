@@ -3,3 +3,4 @@ target/
 *.class
 logs/
 *.docx
+*.wav
