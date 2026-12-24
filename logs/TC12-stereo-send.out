@@ -1,4 +1,0 @@
-[Gui] input=../tmp/stereo.wav | 44100 Hz, 16 bit, 2 kenh, khung 20 ms | 3528 byte/khung | dich=239.255.3.1:5030 | card=wireless_32768 | TTL=1 | speed=1.0 | loop=true | drop=0.0%
-[Gui] seq=51 daGui=51 bo=0 1438.2 kbps (1.0 giay)
-[Gui] seq=102 daGui=102 bo=0 1424.4 kbps (2.0 giay)
-[Gui] Ket thuc: daGui=151 bo=0 tongByte=532728 thoiGian=3000 ms
